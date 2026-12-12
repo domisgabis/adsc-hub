@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --adsc-bg: #060814;
+    --adsc-surface: #0d1328;
+    --adsc-surface-elevated: #141c3a;
+    --adsc-border: rgba(255, 255, 255, 0.09);
+    --adsc-magenta: #ff2e93;
+    --adsc-cyan: #00e5ff;
+    --adsc-gold: #f5c451;
+    --adsc-violet: #8b5cf6;
+  }
+
+  body {
+    font-family: 'Outfit', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--adsc-bg);
+    background-image:
+      radial-gradient(ellipse 80% 50% at 15% -10%, rgba(255, 46, 147, 0.14), transparent),
+      radial-gradient(ellipse 70% 45% at 85% -5%, rgba(0, 229, 255, 0.12), transparent),
+      radial-gradient(ellipse 60% 40% at 50% 100%, rgba(139, 92, 246, 0.1), transparent);
+    background-attachment: fixed;
+    color: #f1f5f9;
+    min-height: 100vh;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.adsc-card {
+  background: linear-gradient(180deg, rgba(20, 28, 58, 0.85) 0%, rgba(11, 16, 36, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(12px);
+}
+
+.adsc-glow-border {
+  position: relative;
+}
+
+.adsc-glow-border::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(255, 46, 147, 0.45), rgba(0, 229, 255, 0.35), rgba(245, 196, 81, 0.35));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #070a18;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
