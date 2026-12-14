@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { BarChart3, ChevronDown, Database, ListMusic, Menu, Settings, X } from 'lucide-react';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { managementMenu } from '../lib/permissions';
@@ -70,10 +70,13 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#060814]/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
-        <Link to="/" onClick={closeAll} className="flex shrink-0 items-center gap-2.5" aria-label="ADSC Hub — strona główna">
+        <NavLink to="/" end onClick={closeAll} aria-label="ADSC Hub — strona główna"
+          className={({ isActive }) => `-ml-2 flex shrink-0 items-center gap-2.5 rounded-xl border py-1 pl-1.5 pr-3 transition ${isActive
+            ? 'border-cyan-400/35 bg-cyan-500/15'
+            : 'border-transparent hover:bg-white/8'}`}>
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-fuchsia-500 via-violet-500 to-cyan-400 font-black text-slate-950">A</span>
           <span className="font-extrabold text-white">ADSC <span className="text-cyan-400">Hub</span></span>
-        </Link>
+        </NavLink>
 
         <nav className="hidden flex-1 items-center gap-1 lg:flex" aria-label="Główna nawigacja">
           {links}
