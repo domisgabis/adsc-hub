@@ -1,31 +1,74 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, Music2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Trophy } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
-import { buildEntryViews, entryArtistRefs, entryOutcome, type EntryView } from '../lib/data';
-import { editionName, errorMessage, SELECTION_LABELS, SONG_ROLE_LABELS, youtubeAtTimestamp, youtubeId } from '../lib/format';
-import { computeHeatStandings, entriesForHeat, loadEditionResultsData, type HeatStandings, type StandingRow } from '../lib/results';
-import { buttonClass } from '../lib/styles';
+import {
+  buildEntryViews, entryArtistRefs, loadArtistRefsForSongs, loadCountries, loadEditionsMap, loadProfileNames,
+  type ArtistRef, type EntryView,
+} from '../lib/data';
+import { editionName, errorMessage, youtubeId } from '../lib/format';
+import { computeHeatStandings, entriesForHeat, loadEditionResultsData, type HeatStandings, type MatrixColumn, type StandingRow } from '../lib/results';
 import { Card, Flag, Loading, Notice } from '../components/ui';
-import { ArtistLinks, EditionLink, ParticipantBadge, SongCredit } from '../components/links';
-import type { editions, entry_songs, heats } from '../types/database';
+import { ArtistLinks, EditionLink, ParticipantBadge, SongLink } from '../components/links';
+import type { countries, editions, entry_songs, heats } from '../types/database';
 
 type StageResult = { standings: HeatStandings; row: StandingRow; published: boolean };
 
-type PageData = {
+type ContestSection = { kind: 'contest'; song: entry_songs; entry: EntryView; edition: editions; stages: StageResult[] };
+
+type PreselectionCandidate = { song: entry_songs; votes: number; place: number; winner: boolean };
+type PreselectionSection = {
+  kind: 'preselection';
   song: entry_songs;
   entry: EntryView;
-  edition: editions | null;
-  stages: StageResult[];
+  edition: editions;
+  /** null = wyniki jeszcze ukryte (trwa głosowanie). */
+  candidates: PreselectionCandidate[] | null;
+  voters: countries[];
 };
+
+type PageData = {
+  song: entry_songs;
+  artists: ArtistRef[];
+  contests: ContestSection[];
+  preselections: PreselectionSection[];
+};
+
+const normalizeTitle = (title: string) => title.toLocaleLowerCase('pl').replace(/\s+/g, ' ').trim();
+const artistKey = (artists: ArtistRef[]) => artists.map((artist) => artist.id).sort((a, b) => a - b).join(',');
+
+/**
+ * Wszystkie wystąpienia tej samej piosenki (np. przegrana w preselekcji, a
+ * potem start w innej edycji lub z innego kraju). Ta sama piosenka = ten sam
+ * film na YouTube albo ten sam tytuł i zestaw artystów.
+ */
+async function findOccurrences(song: entry_songs, artists: ArtistRef[]): Promise<entry_songs[]> {
+  const videoId = youtubeId(song.youtube_url);
+  const [{ data: byTitle }, { data: byVideo }] = await Promise.all([
+    supabase.from('entry_songs').select('*').ilike('title', song.title.replace(/[\\%_]/g, (char) => `\\${char}`)),
+    videoId
+      ? supabase.from('entry_songs').select('*').ilike('youtube_url', `%${videoId}%`)
+      : Promise.resolve({ data: [] as entry_songs[] }),
+  ]);
+  const rows = new Map<number, entry_songs>([[song.id, song]]);
+  for (const row of byVideo ?? []) if (youtubeId(row.youtube_url) === videoId) rows.set(row.id, row);
+  const titleMatches = (byTitle ?? []).filter((row) => !rows.has(row.id) && normalizeTitle(row.title) === normalizeTitle(song.title));
+  if (titleMatches.length) {
+    const refs = await loadArtistRefsForSongs(titleMatches.map((row) => row.id));
+    const key = artistKey(artists);
+    for (const row of titleMatches) if (key && artistKey(refs.get(row.id) ?? []) === key) rows.set(row.id, row);
+  }
+  return Array.from(rows.values());
+}
 
 export function SongPage() {
   const { id } = useParams();
-  const { profile } = useAuthAndProfile();
+  const { user, profile } = useAuthAndProfile();
   const isAdmin = can.seeLiveVotes(profile?.role);
+  const userId = user?.id ?? null;
   const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,172 +81,277 @@ export function SongPage() {
         ? await supabase.from('entry_songs').select('*').eq('id', songId).maybeSingle()
         : { data: null };
       if (!song) throw new Error('Nie znaleziono piosenki.');
-      const [{ data: entryRow }] = await Promise.all([supabase.from('entries').select('*').eq('id', song.entry_id).maybeSingle()]);
-      if (!entryRow) throw new Error('Nie znaleziono zgłoszenia tej piosenki.');
-      const [[entry], { data: edition }, { data: heatRows }] = await Promise.all([
-        buildEntryViews([entryRow]),
-        supabase.from('editions').select('*').eq('id', entryRow.edition_id).maybeSingle(),
-        supabase.from('heats').select('*').eq('edition_id', entryRow.edition_id).order('heat_number'),
-      ]);
+      const artists = (await loadArtistRefsForSongs([song.id])).get(song.id) ?? [];
 
-      // Wyniki etapów — tylko dla piosenki konkursowej i opublikowanych heatów (admin widzi wszystkie).
-      let stages: StageResult[] = [];
-      const published = (heat: heats) => heat.results_published || edition?.status === 'results_published';
-      const visible = (heatRows ?? []).filter((heat) => isAdmin || published(heat));
-      if (edition && song.is_approved_for_edition && entryRow.status === 'accepted' && visible.length) {
-        const results = await loadEditionResultsData(edition.id, visible.map((heat) => heat.id));
-        stages = visible
-          .filter((heat) => entriesForHeat(heat, results.entries).some((item) => item.id === entry.id))
-          .flatMap((heat) => {
-            const standings = computeHeatStandings({ heat, edition, ...results });
-            const row = standings.rows.find((item) => item.entry.id === entry.id);
-            return row && standings.votesCount > 0 ? [{ standings, row, published: published(heat) }] : [];
-          })
-          .sort((a, b) => Number(b.standings.heat.is_final) - Number(a.standings.heat.is_final));
+      const occurrences = await findOccurrences(song, artists);
+      const { data: entryRows } = await supabase.from('entries').select('*').in('id', Array.from(new Set(occurrences.map((row) => row.entry_id))));
+      const [entryViews, editionMap] = await Promise.all([
+        buildEntryViews(entryRows ?? []),
+        loadEditionsMap(Array.from(new Set((entryRows ?? []).map((row) => row.edition_id)))),
+      ]);
+      const entryById = new Map(entryViews.map((entry) => [entry.id, entry]));
+
+      const contests: ContestSection[] = [];
+      const preselections: PreselectionSection[] = [];
+      for (const occurrence of occurrences) {
+        const entry = entryById.get(occurrence.entry_id);
+        const edition = entry ? editionMap.get(entry.edition_id) : undefined;
+        if (!entry || !edition) continue;
+        const view = { ...entry, song: occurrence };
+        if (entry.selection_type === 'preselection' && occurrence.song_role !== 'backup') {
+          preselections.push(await loadPreselection(occurrence, view, edition, isAdmin || entry.user_id === userId));
+        }
+        if (occurrence.is_approved_for_edition && entry.status === 'accepted') {
+          contests.push({ kind: 'contest', song: occurrence, entry: view, edition, stages: await loadStages(view, edition, isAdmin) });
+        }
       }
-      setData({ song, entry: { ...entry, song }, edition: edition ?? null, stages });
+      const byEdition = (a: { edition: editions }, b: { edition: editions }) => b.edition.edition_number - a.edition.edition_number;
+      setData({ song, artists, contests: contests.sort(byEdition), preselections: preselections.sort(byEdition) });
     } catch (loadError) {
       setError(errorMessage(loadError));
     }
-  }, [id, isAdmin]);
+  }, [id, isAdmin, userId]);
 
   useLoad(load);
 
   if (error) return <Notice tone="warning">{error} <Link to="/database" className="underline">Baza piosenek</Link></Notice>;
   if (!data) return <Loading label="Wczytywanie piosenki..." />;
 
-  const { song, entry, edition, stages } = data;
-  const artists = entryArtistRefs(entry, song);
+  const { song, artists, contests, preselections } = data;
   const videoId = youtubeId(song.youtube_url);
-  const otherSongs = entry.songs.filter((item) => item.id !== song.id);
-  const outcome = entryOutcome(entry);
-  const inContest = song.is_approved_for_edition;
+  const spotifyUrl = song.spotify_url
+    ?? `https://open.spotify.com/search/${encodeURIComponent(`${song.title} ${artists.map((artist) => artist.name).join(' ')}`.trim())}`;
 
   return (
     <div className="space-y-5">
       <button type="button" onClick={() => window.history.back()} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Wstecz</button>
-      <section className="adsc-card adsc-glow-border rounded-2xl p-6">
-        <div className="flex flex-wrap items-start gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-500/30 to-cyan-500/30"><Music2 className="h-7 w-7 text-white" /></div>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-extrabold text-white">{song.title}</h1>
-            <div className="mt-1 text-base text-slate-200"><ArtistLinks artists={artists} fallback="Nieznany artysta" /></div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
-              <ParticipantBadge userId={entry.user_id} country={entry.country} countryId={entry.country_id} displayName={entry.displayName} />
-              {edition && <EditionLink editionId={edition.id} className="font-bold text-white">{editionName(edition.edition_number)}</EditionLink>}
-            </div>
+
+      <section className="adsc-card adsc-glow-border grid gap-6 rounded-2xl p-6 lg:grid-cols-[1fr_1.15fr] lg:items-center">
+        <div className="min-w-0 space-y-4">
+          <div>
+            <h1 className="text-3xl font-extrabold leading-tight text-white sm:text-4xl">{song.title}</h1>
+            <div className="mt-2 text-lg text-slate-200"><ArtistLinks artists={artists} fallback="Nieznany artysta" /></div>
           </div>
-          <div className="flex flex-col items-end gap-2">
-            <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${inContest ? outcome.className : 'bg-white/10 text-slate-300'}`}>
-              {inContest ? outcome.label : SONG_ROLE_LABELS[song.song_role]}
-            </span>
+          <div className="flex flex-wrap gap-2">
             {song.youtube_url && (
-              <a href={youtubeAtTimestamp(song.youtube_url, song.recap_timestamp_sec)} target="_blank" rel="noreferrer" className={buttonClass.ghost}>
-                <ExternalLink className="h-3.5 w-3.5" /> YouTube
+              <a href={song.youtube_url} target="_blank" rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/15 px-3.5 py-2 text-sm font-bold text-rose-100 transition hover:bg-rose-500/25">
+                <ExternalLink className="h-4 w-4" /> YouTube
               </a>
             )}
+            <a href={spotifyUrl} target="_blank" rel="noreferrer"
+              title={song.spotify_url ? undefined : 'Brak linku — wyszukiwanie w Spotify'}
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-2 text-sm font-bold text-emerald-100 transition hover:bg-emerald-500/25">
+              <ExternalLink className="h-4 w-4" /> Spotify{!song.spotify_url && <span className="text-xs font-normal text-emerald-200/70">(szukaj)</span>}
+            </a>
           </div>
         </div>
-        {(entry.is_dsq || entry.is_dnf) && entry.dsq_reason && (
-          <Notice tone={entry.is_dsq ? 'danger' : 'info'} className="mt-4">{entry.is_dsq ? 'DSQ' : 'DNF'}: {entry.dsq_reason}</Notice>
+        {videoId ? (
+          <div className="aspect-video overflow-hidden rounded-xl border border-white/10 bg-black">
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${videoId}`}
+              title={song.title}
+              allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              className="h-full w-full"
+            />
+          </div>
+        ) : (
+          <div className="flex aspect-video items-center justify-center rounded-xl border border-white/10 bg-white/5 text-sm text-slate-500">Brak teledysku</div>
         )}
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
-        <div className="space-y-5">
-          {videoId && (
-            <div className="aspect-video overflow-hidden rounded-2xl border border-white/10 bg-black">
-              <iframe
-                src={`https://www.youtube-nocookie.com/embed/${videoId}${song.recap_timestamp_sec ? `?start=${song.recap_timestamp_sec}` : ''}`}
-                title={song.title}
-                allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                className="h-full w-full"
-              />
-            </div>
-          )}
-          {stages.map(({ standings, row, published }) => <StageCard key={standings.heat.id} standings={standings} row={row} published={published} />)}
-          {inContest && !stages.length && (
-            <Card><p className="text-sm text-slate-400">Wyniki tej piosenki nie zostały jeszcze opublikowane.</p></Card>
-          )}
-        </div>
+      {contests.map((section) => <ContestBlock key={`c-${section.song.id}`} section={section} />)}
+      {preselections.map((section) => <PreselectionBlock key={`p-${section.song.id}`} section={section} />)}
+      {!contests.length && !preselections.length && (
+        <Card><p className="text-sm text-slate-400">Ta piosenka nie wzięła jeszcze udziału w konkursie ani w preselekcjach.</p></Card>
+      )}
+    </div>
+  );
+}
 
-        <Card className="h-fit space-y-3">
-          <h2 className="font-bold text-white">Szczegóły</h2>
-          <dl className="space-y-2 text-sm">
-            <Detail label="Rola w zgłoszeniu">{inContest ? 'Piosenka konkursowa' : SONG_ROLE_LABELS[song.song_role]}</Detail>
-            <Detail label="Wybór piosenki">{SELECTION_LABELS[entry.selection_type]}</Detail>
-            {entry.running_order != null && <Detail label="Kolejność występu">#{entry.running_order}</Detail>}
-            {entry.is_host_entry && <Detail label="Host">Piosenka hosta — bezpośrednio w finale</Detail>}
-          </dl>
-          {otherSongs.length > 0 && (
-            <div className="border-t border-white/10 pt-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Inne piosenki w tym zgłoszeniu</h3>
-              <ul className="mt-2 space-y-1.5 text-sm">
-                {otherSongs.map((item) => (
-                  <li key={item.id} className="flex items-baseline justify-between gap-2">
-                    <SongCredit songId={item.id} title={item.title} artists={entryArtistRefs(entry, item)} className="min-w-0 truncate text-slate-200" />
-                    <span className="shrink-0 text-[11px] text-slate-500">{item.is_approved_for_edition ? 'konkursowa' : SONG_ROLE_LABELS[item.song_role]}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </Card>
+async function loadStages(entry: EntryView, edition: editions, isAdmin: boolean): Promise<StageResult[]> {
+  const { data: heatRows } = await supabase.from('heats').select('*').eq('edition_id', edition.id).order('heat_number');
+  const published = (heat: heats) => heat.results_published || edition.status === 'results_published';
+  const visible = (heatRows ?? []).filter((heat) => isAdmin || published(heat));
+  if (!visible.length) return [];
+  const results = await loadEditionResultsData(edition.id, visible.map((heat) => heat.id));
+  return visible
+    .filter((heat) => entriesForHeat(heat, results.entries).some((item) => item.id === entry.id))
+    .flatMap((heat) => {
+      const standings = computeHeatStandings({ heat, edition, ...results });
+      const row = standings.rows.find((item) => item.entry.id === entry.id);
+      return row && standings.votesCount > 0 ? [{ standings, row, published: published(heat) }] : [];
+    })
+    .sort((a, b) => Number(b.standings.heat.is_final) - Number(a.standings.heat.is_final));
+}
+
+async function loadPreselection(song: entry_songs, entry: EntryView, edition: editions, privileged: boolean): Promise<PreselectionSection> {
+  const base = { kind: 'preselection' as const, song, entry, edition };
+  if (edition.status === 'submissions_open' && !privileged) return { ...base, candidates: null, voters: [] };
+  const { data: votes } = await supabase.from('preselection_votes').select('*').eq('entry_id', entry.id);
+  const tally = new Map<number, number>();
+  for (const vote of votes ?? []) tally.set(vote.song_id, (tally.get(vote.song_id) ?? 0) + vote.points);
+  const isWinner = (item: entry_songs) => item.is_approved_for_edition || item.song_role === 'primary';
+  const candidates = entry.songs
+    .filter((item) => item.song_role !== 'backup')
+    .map((item) => ({ song: item, votes: tally.get(item.id) ?? 0, winner: isWinner(item), place: 0 }))
+    .sort((a, b) => Number(b.winner) - Number(a.winner) || b.votes - a.votes || a.song.title.localeCompare(b.song.title, 'pl'));
+  candidates.forEach((candidate, index) => { candidate.place = index + 1; });
+
+  const voterIds = (votes ?? []).filter((vote) => vote.song_id === song.id).map((vote) => vote.voter_user_id);
+  const profiles = await loadProfileNames(voterIds);
+  const countryIds = Array.from(profiles.values()).map((item) => item.country_id).filter((value): value is number => value != null);
+  const countryMap = countryIds.length ? await loadCountries(countryIds) : new Map<number, countries>();
+  const voters = countryIds.map((countryId) => countryMap.get(countryId)).filter((item): item is countries => !!item)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  return { ...base, candidates, voters };
+}
+
+function SectionHeader({ edition, entry, subtitle }: { edition: editions; entry: EntryView; subtitle?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/10 pb-3">
+      <div>
+        <h2 className="text-2xl font-extrabold text-white">
+          <EditionLink editionId={edition.id}>{editionName(edition.edition_number)}</EditionLink>
+        </h2>
+        {subtitle && <div className="mt-0.5 text-sm text-slate-400">{subtitle}</div>}
       </div>
+      <ParticipantBadge userId={entry.user_id} country={entry.country} countryId={entry.country_id} displayName={entry.displayName} className="text-sm text-slate-200" />
     </div>
   );
 }
 
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+function ContestBlock({ section }: { section: ContestSection }) {
+  const { entry, edition, stages } = section;
   return (
-    <div className="flex justify-between gap-3 rounded-lg bg-white/5 px-3 py-2">
-      <dt className="text-slate-400">{label}</dt>
-      <dd className="text-right font-semibold text-white">{children}</dd>
-    </div>
+    <section className="adsc-card space-y-4 rounded-2xl p-5">
+      <SectionHeader edition={edition} entry={entry} subtitle={entry.is_host_entry ? 'Konkurs • piosenka hosta' : 'Konkurs'} />
+      {(entry.is_dsq || entry.is_dnf) && (
+        <Notice tone={entry.is_dsq ? 'danger' : 'info'}>{entry.is_dsq ? 'DSQ' : 'DNF'}{entry.dsq_reason ? `: ${entry.dsq_reason}` : ''}</Notice>
+      )}
+      {stages.map((stage) => <StageCard key={stage.standings.heat.id} {...stage} entry={entry} />)}
+      {!stages.length && <p className="text-sm text-slate-400">Wyniki tej edycji nie zostały jeszcze opublikowane.</p>}
+    </section>
   );
 }
 
-function StageCard({ standings, row, published }: { standings: HeatStandings; row: StandingRow; published: boolean }) {
-  const { heat, columns } = standings;
-  const received = columns
-    .filter((column) => column.bucket !== 'tele' && (row.cells.get(column.key) ?? 0) > 0)
-    .map((column) => ({ column, points: row.cells.get(column.key) ?? 0 }))
-    .sort((a, b) => b.points - a.points);
+function StageCard({ standings, row, published, entry }: StageResult & { entry: EntryView }) {
+  const { heat, columns, rotwColumns, teleColumns } = standings;
+  const runningOrder = heat.is_final
+    ? entry.final_running_order ?? (entry.is_host_entry && entry.heat_id == null ? entry.running_order : null)
+    : entry.running_order;
+  const place = row.excluded ? (row.isDsq ? 'DSQ' : 'DNF') : `${row.rank}.`;
+  const juryColumns = columns.filter((column) => column.bucket !== 'rotw' && column.bucket !== 'tele');
   return (
-    <Card className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-bold text-white">{heat.name}{!published && <span className="ml-2 text-xs font-normal text-amber-300">niepubliczne</span>}</h2>
+    <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-lg font-bold text-white">
+          {heat.is_final && row.rank === 1 && !row.excluded && <Trophy className="h-5 w-5 text-amber-300" />}
+          {heat.name}
+          {!published && <span className="text-xs font-normal text-amber-300">niepubliczne</span>}
+        </h3>
         {!heat.is_final && !row.excluded && (
-          <span className={`text-xs font-bold ${row.qualified ? 'text-emerald-300' : 'text-slate-400'}`}>{row.qualified ? 'Awans do finału' : 'Bez awansu'}</span>
+          <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.qualified ? 'bg-emerald-500/20 text-emerald-200' : 'bg-white/10 text-slate-300'}`}>
+            {row.qualified ? 'Awans do finału' : 'Bez awansu'}
+          </span>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Miejsce" value={row.excluded ? (row.isDsq ? 'DSQ' : 'DNF') : `${row.rank}.`} />
-        <Stat label="Punkty" value={row.total} />
-        <Stat label="Jury" value={row.jury + row.rotw} />
-        {heat.is_final ? <Stat label="Televote" value={row.tele} /> : <Stat label="Krajów w heacie" value={standings.rows.length} />}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <Stat label="Miejsce" value={place} highlight />
+        <Stat label="Punkty razem" value={row.total} />
+        <Stat label="Jury" value={row.jury} />
+        {heat.is_final ? <Stat label="Televote" value={row.tele} /> : <Stat label="ROTW" value={row.rotw} />}
+        <Stat label="Running order" value={runningOrder != null ? `#${runningOrder}` : '—'} />
       </div>
-      {received.length > 0 && (
-        <div>
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Punkty od</h3>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {received.map(({ column, points }) => (
-              <span key={column.key} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-200" title={column.country?.name ?? column.label}>
-                {column.country ? <Flag country={column.country} className="h-3 w-4" /> : <span className="font-bold text-violet-300">{column.label}</span>}
-                <span className={`font-bold ${points >= 10 ? 'text-amber-200' : 'text-white'}`}>{points}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-    </Card>
+      <PointsFrom title="Jury" columns={juryColumns} row={row} />
+      {heat.is_final
+        ? <PointsFrom title="Televote" columns={teleColumns} row={row} />
+        : <PointsFrom title={`ROTW (głosy spoza heatu: ${row.rotwRaw} pkt)`} columns={rotwColumns} row={row} />}
+    </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string | number }) {
+function PointsFrom({ title, columns, row }: { title: string; columns: MatrixColumn[]; row: StandingRow }) {
+  const received = columns
+    .map((column) => ({ column, points: row.cells.get(column.key) ?? 0 }))
+    .filter((item) => item.points > 0)
+    .sort((a, b) => b.points - a.points || (a.column.country?.name ?? '').localeCompare(b.column.country?.name ?? '', 'pl'));
+  if (!columns.length) return null;
   return (
-    <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+    <div>
+      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Punkty od — {title}</h4>
+      {received.length ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {received.map(({ column, points }) => (
+            <span key={column.key} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-200" title={column.country?.name ?? column.label}>
+              {column.country ? <Flag country={column.country} className="h-3 w-4" /> : null}
+              <span className="text-slate-400">{column.country?.code ?? column.label}</span>
+              <span className={`font-bold ${points >= 10 ? 'text-amber-200' : 'text-white'}`}>{points}</span>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-1 text-xs text-slate-500">Brak punktów.</p>
+      )}
+    </div>
+  );
+}
+
+function PreselectionBlock({ section }: { section: PreselectionSection }) {
+  const { song, entry, edition, candidates, voters } = section;
+  const name = entry.preselection_name || `Preselekcja ${entry.country?.name ?? ''}`.trim();
+  const mine = candidates?.find((item) => item.song.id === song.id);
+  return (
+    <section className="adsc-card space-y-4 rounded-2xl p-5">
+      <SectionHeader edition={edition} entry={entry} subtitle={<span className="font-semibold text-violet-200">{name}</span>} />
+      {!candidates || !mine ? (
+        <p className="text-sm text-slate-400">Wyniki preselekcji będą widoczne po zamknięciu głosowania.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Stat label="Miejsce" value={`${mine.place}.`} highlight />
+            <Stat label="Głosy" value={mine.votes} />
+            <Stat label="Kandydatek" value={candidates.length} />
+            <Stat label="Wynik" value={mine.winner ? 'Zwycięstwo' : 'Odpadła'} />
+          </div>
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Głosy od</h4>
+            {voters.length ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {voters.map((country, index) => (
+                  <span key={`${country.id}-${index}`} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-200" title={country.name}>
+                    <Flag country={country} className="h-3 w-4" /> <span className="text-slate-400">{country.code}</span>
+                  </span>
+                ))}
+              </div>
+            ) : <p className="mt-1 text-xs text-slate-500">Brak głosów.</p>}
+          </div>
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Stawka preselekcji</h4>
+            <ol className="mt-2 space-y-1">
+              {candidates.map((item) => (
+                <li key={item.song.id} className={`flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm ${item.song.id === song.id ? 'border border-cyan-400/30 bg-cyan-500/10' : 'bg-white/[0.03]'}`}>
+                  <span className="w-6 text-right font-bold text-slate-400">{item.place}.</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    <SongLink songId={item.song.id} className="font-semibold text-white">{item.song.title}</SongLink>
+                    <span className="text-slate-400"> — <ArtistLinks artists={entryArtistRefs(entry, item.song)} fallback="?" /></span>
+                  </span>
+                  {item.winner && <Trophy className="h-4 w-4 shrink-0 text-amber-300" aria-label="Zwyciężczyni" />}
+                  <span className="shrink-0 font-bold text-cyan-100">{item.votes} gł.</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Stat({ label, value, highlight = false }: { label: string; value: string | number; highlight?: boolean }) {
+  return (
+    <div className={`rounded-xl border p-3 ${highlight ? 'border-cyan-400/30 bg-cyan-500/10' : 'border-white/10 bg-white/5'}`}>
       <div className="text-xs text-slate-400">{label}</div>
       <div className="text-xl font-extrabold text-white">{value}</div>
     </div>

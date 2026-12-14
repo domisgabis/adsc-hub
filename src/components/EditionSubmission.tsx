@@ -24,6 +24,7 @@ type SongDraft = {
   id: number | null;
   title: string;
   youtube_url: string;
+  spotify_url: string;
   timestamp: string;
   role: song_role_enum;
   artists: ArtistOption[];
@@ -34,6 +35,7 @@ const newSong = (role: song_role_enum): SongDraft => ({
   id: null,
   title: '',
   youtube_url: '',
+  spotify_url: '',
   timestamp: '',
   role,
   artists: [],
@@ -46,6 +48,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
   const [entry, setEntry] = useState<entries | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectionType, setSelectionType] = useState<selection_type_enum>('internal');
+  const [preselectionName, setPreselectionName] = useState('');
   const [songs, setSongs] = useState<SongDraft[]>([newSong('primary')]);
   /** id piosenek zapisanych w bazie przy ostatnim wczytaniu (do wykrycia usuniętych). */
   const [savedSongIds, setSavedSongIds] = useState<number[]>([]);
@@ -59,6 +62,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
     setEntry(existing ?? null);
     if (existing) {
       setSelectionType(existing.selection_type);
+      setPreselectionName(existing.preselection_name ?? '');
       const { data: songRows } = await supabase.from('entry_songs').select('*').eq('entry_id', existing.id);
       const rows = songRows ?? [];
       setSavedSongIds(rows.map((song) => song.id));
@@ -78,6 +82,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
           id: song.id,
           title: song.title,
           youtube_url: song.youtube_url,
+          spotify_url: song.spotify_url ?? '',
           timestamp: secondsToTimestamp(song.recap_timestamp_sec),
           role: song.song_role,
           artists: (links ?? [])
@@ -144,6 +149,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
       if (!song.title.trim()) return `Uzupełnij tytuł (piosenka #${index + 1}).`;
       if (!song.artists.length) return `Dodaj co najmniej jednego artystę: ${label}.`;
       if (!isValidUrl(song.youtube_url.trim())) return `Podaj poprawny link YouTube: ${label}.`;
+      if (song.spotify_url.trim() && !isValidUrl(song.spotify_url.trim())) return `Podaj poprawny link Spotify: ${label}.`;
       if (timestampToSeconds(song.timestamp) === null) return `Timestamp recapu musi mieć format M:SS (np. 1:45): ${label}.`;
     }
     const artistIds = Array.from(new Set(songs.flatMap((song) => song.artists.map((artist) => artist.id))));
@@ -178,7 +184,11 @@ export function EditionSubmission({ edition }: { edition: editions }) {
         }
       }
       // Kraj, flaga hosta i czas wysłania ustawia baza (private.guard_entries).
-      const entryPatch = { selection_type: selectionType, status };
+      const entryPatch = {
+        selection_type: selectionType,
+        status,
+        preselection_name: selectionType === 'preselection' ? preselectionName.trim() || null : null,
+      };
       let entryId = entry?.id;
       if (entryId) {
         const { error } = await supabase.from('entries').update(entryPatch).eq('id', entryId);
@@ -206,6 +216,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
         const row = {
           title: song.title.trim(),
           youtube_url: song.youtube_url.trim(),
+          spotify_url: song.spotify_url.trim() || null,
           recap_timestamp_sec: timestampToSeconds(song.timestamp),
           song_role: song.role,
           backup_priority: song.role === 'backup' ? (backupIndex += 1) : null,
@@ -277,6 +288,8 @@ export function EditionSubmission({ edition }: { edition: editions }) {
           placeholder="Recap M:SS" aria-label="Timestamp recapu (M:SS)" inputMode="numeric"
           className={`${inputClass} ${song.timestamp && timestampToSeconds(song.timestamp) === null ? 'border-rose-500/60' : ''}`} />
       </div>
+      <input value={song.spotify_url} disabled={!editable} onChange={(event) => update(song.key, { spotify_url: event.target.value })}
+        placeholder="Link Spotify (opcjonalnie) — https://open.spotify.com/track/..." aria-label="Link Spotify" className={inputClass} />
       {song.role === 'primary' && selectionType === 'preselection' && (
         <span className="inline-block rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-200">Wybrana jako zwyciężczyni preselekcji</span>
       )}
@@ -312,6 +325,14 @@ export function EditionSubmission({ edition }: { edition: editions }) {
           </button>
         ))}
       </div>
+
+      {selectionType === 'preselection' && (
+        <label className="block space-y-1">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Nazwa preselekcji</span>
+          <input value={preselectionName} disabled={!editable} onChange={(event) => setPreselectionName(event.target.value)}
+            placeholder={`np. Melodifestivalen (puste = „Preselekcja ${country?.name ?? 'kraju'}”)`} aria-label="Nazwa preselekcji" className={inputClass} />
+        </label>
+      )}
 
       {selectionType === 'preselection' && (
         <p className="text-xs text-slate-400">

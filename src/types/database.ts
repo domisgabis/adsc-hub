@@ -176,6 +176,10 @@ export interface entries {
   is_host_entry: boolean;
   heat_id: number | null;
   running_order: number | null;
+  /** Kolejność występu w finale. */
+  final_running_order: number | null;
+  /** Nazwa preselekcji; NULL = „Preselekcja <kraj>”. */
+  preselection_name: string | null;
   qualified_to_final: boolean | null;
   is_dsq: boolean;
   /** DNF — wycofanie się z udziału (bez kary); etap w dsq_stage. */
@@ -195,6 +199,7 @@ export interface entry_songs {
   entry_id: number;
   title: string;
   youtube_url: string;
+  spotify_url: string | null;
   recap_timestamp_sec: number | null;
   song_role: song_role_enum;
   backup_priority: number | null;

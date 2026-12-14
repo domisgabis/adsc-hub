@@ -494,14 +494,14 @@ function EntriesSection({ edition, heats, entries, setEntries, notify }: {
                 ))}
                 {entry.reviewed_at && <span className="self-center text-[11px] text-slate-500">zweryfikowano {formatDateTime(entry.reviewed_at)}</span>}
               </div>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-4">
                 <label className="text-[11px] text-slate-400">Heat
                   <select value={entry.heat_id ?? ''} disabled={entry.is_host_entry} onChange={(event) => void updateEntry(entry, { heat_id: event.target.value ? Number(event.target.value) : null })} className={`mt-1 w-full ${selectClass} py-1.5 text-xs`}>
                     <option value="">{entry.is_host_entry ? 'Host — bezpośrednio w finale' : '— nieprzypisany —'}</option>
                     {regularHeats.map((heat) => <option key={heat.id} value={heat.id}>{heat.name}</option>)}
                   </select>
                 </label>
-                <label className="text-[11px] text-slate-400">Kolejność startowa
+                <label className="text-[11px] text-slate-400">{entry.is_host_entry ? 'Kolejność startowa' : 'Kolejność w heacie'}
                   <input type="number" min="1" defaultValue={entry.running_order ?? ''} key={`ro-${entry.id}-${entry.running_order}`}
                     onBlur={(event) => {
                       const value = event.target.value ? Number(event.target.value) : null;
@@ -509,10 +509,28 @@ function EntriesSection({ edition, heats, entries, setEntries, notify }: {
                     }}
                     className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
                 </label>
+                <label className="text-[11px] text-slate-400">Kolejność w finale
+                  <input type="number" min="1" defaultValue={entry.final_running_order ?? ''} key={`fro-${entry.id}-${entry.final_running_order}`}
+                    onBlur={(event) => {
+                      const value = event.target.value ? Number(event.target.value) : null;
+                      if (value !== entry.final_running_order) void updateEntry(entry, { final_running_order: value });
+                    }}
+                    className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
+                </label>
                 <label className="flex items-center gap-2 self-end rounded-lg border border-white/10 px-2 py-2 text-xs text-slate-300">
                   <input type="checkbox" checked={entry.qualified_to_final ?? false} onChange={(event) => void updateEntry(entry, { qualified_to_final: event.target.checked })} /> Awans do finału
                 </label>
               </div>
+              {entry.selection_type === 'preselection' && (
+                <label className="block text-[11px] text-slate-400">Nazwa preselekcji
+                  <input defaultValue={entry.preselection_name ?? ''} key={`pn-${entry.id}-${entry.preselection_name}`} placeholder={`Preselekcja ${entry.country?.name ?? ''}`}
+                    onBlur={(event) => {
+                      const value = event.target.value.trim() || null;
+                      if (value !== entry.preselection_name) void updateEntry(entry, { preselection_name: value });
+                    }}
+                    className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
+                </label>
+              )}
               <div className="space-y-2">
                 {entry.songs.map((song) => (
                   <div key={song.id} className={`grid gap-2 rounded-lg border p-2 md:grid-cols-[1.4fr_150px_90px_auto] ${song.is_approved_for_edition ? 'border-emerald-400/30 bg-emerald-500/5' : 'border-white/5'}`}>
@@ -524,6 +542,12 @@ function EntriesSection({ edition, heats, entries, setEntries, notify }: {
                         {entry.artistsBySong.get(song.id) ?? 'brak artystów'} • <a href={song.youtube_url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline">YouTube</a>
                         {song.backup_priority != null && ` • priorytet ${song.backup_priority}`}
                       </div>
+                      <input defaultValue={song.spotify_url ?? ''} key={`sp-${song.id}-${song.spotify_url}`} placeholder="Link Spotify" aria-label="Link Spotify"
+                        onBlur={(event) => {
+                          const value = event.target.value.trim() || null;
+                          if (value !== song.spotify_url) void updateSong(entry, song, { spotify_url: value });
+                        }}
+                        className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
                     </div>
                     <select value={song.song_role} onChange={(event) => void updateSong(entry, song, { song_role: event.target.value as song_role_enum })} className={`${selectClass} py-1.5 text-xs`} aria-label="Rola piosenki">
                       {Object.entries(SONG_ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

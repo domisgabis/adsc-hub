@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Circle, Clock3, ExternalLink, Music2 } from 'lucide-react';
+import { ArrowRight, Check, Circle, Clock3, Music2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { useNow } from '../hooks/useNow';
 import { banScopeLabel, buildEntryViews, entryArtistRefs, isBannedFor, loadCurrentEdition, type EntryView } from '../lib/data';
-import { editionName, ENTRY_STATUS_LABELS, isAtLeast, STATUS_LABELS, youtubeAtTimestamp, youtubeId } from '../lib/format';
+import { editionName, ENTRY_STATUS_LABELS, isAtLeast, STATUS_LABELS, youtubeId } from '../lib/format';
 import { Notice } from '../components/ui';
 import { ArtistLinks, EditionLink, ParticipantBadge, SongLink } from '../components/links';
 import type { editions } from '../types/database';
@@ -153,9 +153,19 @@ export function HomePage() {
               <Music2 className="h-4 w-4" /> Piosenka dnia
             </div>
             {song?.entry.song ? (
-              <div className="flex gap-4 p-5">
-                {songId && <img src={`https://img.youtube.com/vi/${songId}/mqdefault.jpg`} alt="" className="hidden h-20 w-36 shrink-0 rounded-lg object-cover sm:block" />}
-                <div className="min-w-0 flex-1">
+              <div className="p-4 pb-0 sm:p-5 sm:pb-0">
+                {songId ? (
+                  <div className="aspect-video overflow-hidden rounded-xl border border-white/10 bg-black">
+                    <iframe
+                      src={`https://www.youtube-nocookie.com/embed/${songId}`}
+                      title={song.entry.song.title}
+                      allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      className="h-full w-full"
+                    />
+                  </div>
+                ) : null}
+                <div className="px-1 py-4">
                   <h2 className="truncate text-xl font-extrabold text-white"><SongLink songId={song.entry.song.id}>{song.entry.song.title}</SongLink></h2>
                   <p className="truncate text-sm text-slate-300"><ArtistLinks artists={entryArtistRefs(song.entry)} fallback="Nieznany wykonawca" /></p>
                   <div className="mt-2 flex items-center gap-2 text-xs text-slate-400">
@@ -163,12 +173,6 @@ export function HomePage() {
                     {song.edition && <>• <EditionLink editionId={song.edition.id}>{editionName(song.edition.edition_number)}</EditionLink></>}
                   </div>
                 </div>
-                {song.entry.song.youtube_url && (
-                  <a href={youtubeAtTimestamp(song.entry.song.youtube_url, song.entry.song.recap_timestamp_sec)} target="_blank" rel="noreferrer"
-                    className="self-center rounded-xl border border-cyan-400/30 bg-cyan-500/15 p-3 text-cyan-100" aria-label="Otwórz na YouTube">
-                    <ExternalLink className="h-5 w-5" />
-                  </a>
-                )}
               </div>
             ) : <p className="p-5 text-sm text-slate-400">Brak zatwierdzonych piosenek w archiwum.</p>}
           </section>
