@@ -4,10 +4,10 @@ import { Database, ExternalLink, Merge, Plus, Search, Trash2, X } from 'lucide-r
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { errorMessage } from '../lib/format';
-import { fetchAllRows } from '../lib/data';
+import { fetchAllRows, loadCountries } from '../lib/data';
 import { buttonClass, inputClass, selectClass } from '../lib/styles';
 import { Card, FeedbackNotice, type Feedback } from '../components/ui';
-import type { artist_aliases, artists } from '../types/database';
+import type { artist_aliases, artists, countries } from '../types/database';
 
 type ArtistRow = artists & { aliases: artist_aliases[]; songCount: number };
 
@@ -103,6 +103,12 @@ function ArtistEditor({ artist, all, notify, onChanged }: {
   const [alias, setAlias] = useState('');
   const [mergeTarget, setMergeTarget] = useState('');
   const [busy, setBusy] = useState(false);
+  const [countryList, setCountryList] = useState<countries[]>([]);
+
+  useLoad(useCallback(async () => {
+    const map = await loadCountries();
+    setCountryList(Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'pl')));
+  }, []));
 
   async function run(action: () => Promise<void>, success: string, removed = false) {
     setBusy(true);
@@ -121,6 +127,11 @@ function ArtistEditor({ artist, all, notify, onChanged }: {
     const { error } = await supabase.from('artists').update({ canonical_name: name.trim() }).eq('id', artist.id);
     if (error) throw error;
   }, 'Nazwa zmieniona.');
+
+  const setCountry = (value: string) => run(async () => {
+    const { error } = await supabase.from('artists').update({ country_id: value ? Number(value) : null }).eq('id', artist.id);
+    if (error) throw error;
+  }, 'Narodowość zapisana.');
 
   const addAlias = () => run(async () => {
     const { error } = await supabase.from('artist_aliases').insert({ artist_id: artist.id, alias_name: alias.trim() });
@@ -152,6 +163,10 @@ function ArtistEditor({ artist, all, notify, onChanged }: {
       }
       const { error: aliasError } = await supabase.from('artist_aliases').update({ artist_id: target.id }).eq('artist_id', artist.id);
       if (aliasError) throw aliasError;
+      if (target.country_id == null && artist.country_id != null) {
+        const { error: countryError } = await supabase.from('artists').update({ country_id: artist.country_id }).eq('id', target.id);
+        if (countryError) throw countryError;
+      }
       const { error: keepNameError } = await supabase.from('artist_aliases').insert({ artist_id: target.id, alias_name: artist.canonical_name });
       if (keepNameError) throw keepNameError;
       const { error: deleteError } = await supabase.from('artists').delete().eq('id', artist.id);
@@ -177,6 +192,13 @@ function ArtistEditor({ artist, all, notify, onChanged }: {
         <input value={name} onChange={(event) => setName(event.target.value)} className={`flex-1 ${inputClass}`} aria-label="Nazwa główna" />
         <button type="button" disabled={busy || !name.trim() || name.trim() === artist.canonical_name} onClick={() => void rename()} className={buttonClass.secondary}>Zmień nazwę</button>
       </div>
+      <label className="block space-y-1">
+        <span className="text-sm font-bold text-white">Narodowość</span>
+        <select value={artist.country_id ?? ''} disabled={busy} onChange={(event) => void setCountry(event.target.value)} className={`w-full ${selectClass}`}>
+          <option value="">— nieznana —</option>
+          {countryList.map((country) => <option key={country.id} value={country.id}>{country.name}</option>)}
+        </select>
+      </label>
       <div className="space-y-2">
         <h3 className="text-sm font-bold text-white">Pseudonimy</h3>
         <div className="flex flex-wrap gap-1.5">

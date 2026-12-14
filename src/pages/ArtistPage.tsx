@@ -3,17 +3,18 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Mic2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
-import { buildEntryViews, chunk, entryArtistRefs, entryOutcome, loadEditionsMap, type EntryView } from '../lib/data';
+import { buildEntryViews, chunk, entryArtistRefs, entryOutcome, loadCountries, loadEditionsMap, type EntryView } from '../lib/data';
 import { isMainStart, loadArtistAppearances, mainStartsByArtist, MAX_MAIN_STARTS, type ArtistAppearance } from '../lib/artists';
 import { editionName, errorMessage, SONG_ROLE_LABELS } from '../lib/format';
-import { Card, Loading, Notice } from '../components/ui';
+import { Card, Flag, Loading, Notice } from '../components/ui';
 import { EditionLink, ParticipantBadge, SongCredit } from '../components/links';
-import type { artist_aliases, artists, editions } from '../types/database';
+import type { artist_aliases, artists, countries, editions } from '../types/database';
 
 type Appearance = ArtistAppearance & { view: EntryView | null; edition: editions | null };
 
 type PageData = {
   artist: artists;
+  country: countries | null;
   aliases: artist_aliases[];
   appearances: Appearance[];
   starts: number;
@@ -39,11 +40,15 @@ export function ArtistPage() {
       ]);
       const entryIds = Array.from(new Set(appearances.map((item) => item.entry.id)));
       const entryRows = (await Promise.all(chunk(entryIds).map(async (ids) => (await supabase.from('entries').select('*').in('id', ids)).data ?? []))).flat();
-      const views = await buildEntryViews(entryRows);
+      const [views, countryMap] = await Promise.all([
+        buildEntryViews(entryRows),
+        artist.country_id != null ? loadCountries([artist.country_id]) : Promise.resolve(new Map<number, countries>()),
+      ]);
       const viewMap = new Map(views.map((view) => [view.id, view]));
       const editionMap = await loadEditionsMap(views.map((view) => view.edition_id));
       setData({
         artist,
+        country: artist.country_id != null ? countryMap.get(artist.country_id) ?? null : null,
         aliases: aliasRows ?? [],
         starts: mainStartsByArtist(appearances).get(artist.id)?.size ?? 0,
         appearances: appearances
@@ -57,10 +62,10 @@ export function ArtistPage() {
 
   useLoad(load);
 
-  if (error) return <Notice tone="warning">{error} <Link to="/database" className="underline">Baza artystów</Link></Notice>;
+  if (error) return <Notice tone="warning">{error} <Link to="/database" className="underline">Archiwum</Link></Notice>;
   if (!data) return <Loading label="Wczytywanie artysty..." />;
 
-  const { artist, aliases, appearances, starts } = data;
+  const { artist, country, aliases, appearances, starts } = data;
   const limitReached = starts >= MAX_MAIN_STARTS;
 
   return (
@@ -68,9 +73,12 @@ export function ArtistPage() {
       <button type="button" onClick={() => window.history.back()} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Wstecz</button>
       <section className="adsc-card adsc-glow-border rounded-2xl p-6">
         <div className="flex flex-wrap items-center gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/30 to-cyan-500/30"><Mic2 className="h-7 w-7 text-white" /></div>
+          {country
+            ? <Flag country={country} className="h-12 w-[72px] shadow-lg" />
+            : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/30 to-cyan-500/30"><Mic2 className="h-7 w-7 text-white" /></div>}
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-extrabold text-white">{artist.canonical_name}</h1>
+            <p className="text-sm text-slate-300">{country ? country.name : 'Narodowość nieznana'}</p>
             {aliases.length > 0 && <p className="mt-0.5 text-sm text-slate-400">AKA: {aliases.map((alias) => alias.alias_name).join(', ')}</p>}
           </div>
           <div className={`rounded-xl border px-4 py-2 text-center ${limitReached ? 'border-rose-500/35 bg-rose-500/10' : 'border-emerald-400/30 bg-emerald-500/10'}`}>

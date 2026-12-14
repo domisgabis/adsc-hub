@@ -110,6 +110,8 @@ export interface invites {
 export interface artists {
   id: number;
   canonical_name: string;
+  /** Kraj pochodzenia artysty; NULL = nieznany. */
+  country_id: number | null;
   created_at: string;
 }
 

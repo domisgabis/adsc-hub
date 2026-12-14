@@ -1,0 +1,1509 @@
+{
+ "Halsey": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "3377f3bb-60fc-4403-aea9-7e800612e060",
+  "via": "nagranie „Nightmare”",
+  "mbName": "Halsey",
+  "type": "Person",
+  "note": "US singer/songwriter Ashley Frangipane"
+ },
+ "Julia Rocka": {
+  "level": "sure",
+  "code": "PL",
+  "mbid": "817950ac-6f64-471f-8e36-c45ecf4471d9",
+  "via": "nagranie „Balans”",
+  "mbName": "Julia Rocka",
+  "type": "Person",
+  "note": "Polish singer-songwriter and actress"
+ },
+ "Paloma Faith": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "f23f6dd0-bfb0-43d5-bf06-eae4315db502",
+  "via": "nagranie „Monster”",
+  "mbName": "Paloma Faith",
+  "type": "Person",
+  "note": ""
+ },
+ "Magnolia Park": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "e2d4b394-a2cc-4848-bb15-e5b7c55cc059",
+  "via": "nagranie „Misfits”",
+  "mbName": "Magnolia Park",
+  "type": "Group",
+  "note": "pop punk/alternative rock band"
+ },
+ "Taylor Acorn": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "afefaa4b-04e2-4325-bc78-58a3e2f5b48d",
+  "via": "nagranie „Misfits”",
+  "mbName": "Taylor Acorn",
+  "type": "Person",
+  "note": "US pop punk artist"
+ },
+ "Dawid Podsiadło": {
+  "level": "name-only",
+  "code": "PL",
+  "mbid": "68ffdf6b-001c-41ed-aa3a-20ec0128f627",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Dawid Podsiadło",
+  "type": "Person",
+  "note": ""
+ },
+ "Bess": {
+  "level": "sure",
+  "code": "FI",
+  "mbid": "0b039a3e-9239-4088-ae74-ff9900b6163a",
+  "via": "nagranie „Lähtee käsistä”",
+  "mbName": "BESS",
+  "type": "Person",
+  "note": "Finnish singer"
+ },
+ "Drew Sycamore": {
+  "level": "none"
+ },
+ "Güneş": {
+  "level": "sure",
+  "code": "TR",
+  "mbid": "e86504a6-04fa-49b6-91e7-358e459371ac",
+  "via": "nagranie „Suçlarımdan Biri”",
+  "mbName": "Güneş",
+  "type": "Person",
+  "note": "Güneş Taşkıran"
+ },
+ "Kylie Minogue": {
+  "level": "sure",
+  "code": "AU",
+  "mbid": "2fddb92d-24b2-46a5-bf28-3aed46f4684c",
+  "via": "nagranie „Supernova”",
+  "mbName": "Kylie Minogue",
+  "type": "Person",
+  "note": ""
+ },
+ "Ana Mena": {
+  "level": "name-only",
+  "code": "ES",
+  "mbid": "905d9c0c-0632-4fab-a7b5-7d33b9699907",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Ana Mena",
+  "type": "Person",
+  "note": "Spanish singer and actress"
+ },
+ "Belinda": {
+  "level": "sure",
+  "code": "MX",
+  "mbid": "14d78134-bb77-4c1e-8c9b-b74284abf1cc",
+  "via": "nagranie „Las 12”",
+  "mbName": "Belinda",
+  "type": "Person",
+  "note": "Mexican singer and actress"
+ },
+ "CARYS": {
+  "level": "sure",
+  "code": "CA",
+  "mbid": "194bc51e-5a52-4a88-b4e8-37129fe66dc6",
+  "via": "nagranie „Princesses Don’t Cry”",
+  "mbName": "Carys",
+  "type": "Person",
+  "note": "Pop artist, \"Princesses Don't Cry\", aka Aviva Mongillo"
+ },
+ "Alexiane": {
+  "level": "no-country",
+  "mbid": "443bd1ff-8dd2-4cbd-92be-6a29f73616b2",
+  "via": "nagranie „A Million on My Soul (radio edit)”",
+  "prev": "sure"
+ },
+ "Sophie Ellis-Bextor": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "c4b87e45-c07a-460f-9c58-8d15328e2964",
+  "via": "nagranie „Hypnotized”",
+  "mbName": "Sophie Ellis‐Bextor",
+  "type": "Person",
+  "note": ""
+ },
+ "WuhOh": {
+  "level": "none"
+ },
+ "Zera": {
+  "level": "sure",
+  "code": "RS",
+  "mbid": "5cf2e600-ef0c-49c1-a893-7010117b7542",
+  "via": "nagranie „Kalasi”",
+  "mbName": "Zera",
+  "type": "Person",
+  "note": "Serbian Singer"
+ },
+ "Everglow": {
+  "level": "sure",
+  "code": "KR",
+  "mbid": "bd04c7b4-530c-4802-ae16-962d004a5093",
+  "via": "nagranie „FIRST”",
+  "mbName": "EVERGLOW",
+  "type": "Group",
+  "note": "South Korean girl group"
+ },
+ "Jorja Smith": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "d62614aa-ef2c-44cd-8a7b-91292755a1d0",
+  "via": "nagranie „The One”",
+  "mbName": "Jorja Smith",
+  "type": "Person",
+  "note": ""
+ },
+ "Axwell": {
+  "level": "sure",
+  "code": "SE",
+  "mbid": "4539050e-e355-4c39-bdfa-e74cb67ce365",
+  "via": "nagranie „Belong (Axwell & Years remode)”",
+  "mbName": "Axwell",
+  "type": "Person",
+  "note": "Swedish DJ, record producer and remixer"
+ },
+ "Shapov": {
+  "level": "sure",
+  "code": "RU",
+  "mbid": "d5f02641-01a5-4e24-bf81-d8b2d4145cfa",
+  "via": "nagranie „Belong (Axwell & Years remode)”",
+  "mbName": "Shapov",
+  "type": "Person",
+  "note": ""
+ },
+ "Years": {
+  "level": "ambiguous"
+ },
+ "Rigmor": {
+  "level": "sure",
+  "code": "DK",
+  "mbid": "4680dbff-fc4e-4446-acf9-4c96e26c6ae5",
+  "via": "nagranie „Gyroskop”",
+  "mbName": "Rigmor",
+  "type": "Group",
+  "note": "Danish indie band"
+ },
+ "Adam Lambert": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "e942594a-91cc-427a-8beb-6815c28e9254",
+  "via": "nagranie „Ghost Town”",
+  "mbName": "Adam Lambert",
+  "type": "Person",
+  "note": ""
+ },
+ "VVAVES": {
+  "level": "sure",
+  "code": "DE",
+  "mbid": "cd355134-207c-4518-922c-43f7ed42f820",
+  "via": "nagranie „5 Of Your Exes”",
+  "mbName": "VVAVES",
+  "type": "Person",
+  "note": ""
+ },
+ "5 Seconds of Summer": {
+  "level": "sure",
+  "code": "AU",
+  "mbid": "830e5c4e-6b7d-431d-86ab-00c751281dc5",
+  "via": "nagranie „Jet Black Heart”",
+  "mbName": "5 Seconds of Summer",
+  "type": "Group",
+  "note": ""
+ },
+ "The Dumplings": {
+  "level": "sure",
+  "code": "PL",
+  "mbid": "21d1453d-c573-4c81-bbf9-9fa6612716bd",
+  "via": "nagranie „Frank”",
+  "mbName": "The Dumplings",
+  "type": "Group",
+  "note": "Polish electropop duo"
+ },
+ "Lali": {
+  "level": "sure",
+  "code": "AR",
+  "mbid": "cd740aa2-dddf-4248-9c14-7075ee5f682c",
+  "via": "nagranie „Disciplina”",
+  "mbName": "Lali",
+  "type": "Person",
+  "note": "Mariana Espósito"
+ },
+ "twenty one pilots": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "a6c6897a-7415-4f8d-b5a5-3a5e05f3be67",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Twenty One Pilots",
+  "type": "Group",
+  "note": ""
+ },
+ "Rahul Sipligunj": {
+  "level": "sure",
+  "code": "IN",
+  "mbid": "7c8ba630-14b6-4e81-b29b-7dddb2f6524c",
+  "via": "nagranie „Naatu Naatu”",
+  "mbName": "Rahul Sipligunj",
+  "type": "Person",
+  "note": "Indian playback singer"
+ },
+ "Kaala Bhairava": {
+  "level": "no-country",
+  "mbid": "4d836ef3-a767-46ad-a4cf-a68b413087b2",
+  "via": "nagranie „Naatu Naatu”",
+  "prev": "sure"
+ },
+ "Reol": {
+  "level": "ambiguous"
+ },
+ "The Neighbourhood": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "97b8d224-5660-419c-8dff-4b3bf0c33983",
+  "via": "nagranie „Softcore”",
+  "mbName": "The Neighbourhood",
+  "type": "Group",
+  "note": "indie rock, avant‐garde, and alternative hip hop band"
+ },
+ "Imen Es": {
+  "level": "sure",
+  "code": "FR",
+  "mbid": "dc51567e-a9fe-4fd1-9724-9d0cca4af0d0",
+  "via": "nagranie „Je t’aime en silence”",
+  "mbName": "Imen Es",
+  "type": "Person",
+  "note": ""
+ },
+ "Gran Error": {
+  "level": "none"
+ },
+ "Elvana Gjata": {
+  "level": "sure",
+  "code": "AL",
+  "mbid": "2b4d210e-84de-4e6b-80f9-65e2dea2f4ab",
+  "via": "nagranie „Clap Clap”",
+  "mbName": "Elvana Gjata",
+  "type": "Person",
+  "note": ""
+ },
+ "Antonia": {
+  "level": "sure",
+  "code": "RO",
+  "mbid": "9407a73d-f975-4b3e-80e8-a194f9260aa7",
+  "via": "nagranie „Clap Clap (live)”",
+  "mbName": "Antonia",
+  "type": "Person",
+  "note": "Antonia Iacobescu, dance vocalist from Romania"
+ },
+ "MEDUZA": {
+  "level": "sure",
+  "code": "IT",
+  "mbid": "016b6741-a443-492c-ae7f-fb0378d3270e",
+  "via": "nagranie „Paradise”",
+  "mbName": "MEDUZA",
+  "type": "Group",
+  "note": "Italian production trio"
+ },
+ "Dermot Kennedy": {
+  "level": "name-only",
+  "code": "IE",
+  "mbid": "aa9ea04c-6d55-4244-9139-22c75bd19f97",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Dermot Kennedy",
+  "type": "Person",
+  "note": "Irish singer‐songwriter"
+ },
+ "Melanie Martinez": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "0df563ec-1a79-486e-a46d-5b9862a40311",
+  "via": "nagranie „Mad Hatter”",
+  "mbName": "Melanie Martinez",
+  "type": "Person",
+  "note": ""
+ },
+ "Daddy Yankee": {
+  "level": "sure",
+  "code": "PR",
+  "mbid": "2f522f5c-111c-4ce8-8bd0-d82e97c227ad",
+  "via": "nagranie „Perros salvajes”",
+  "mbName": "Daddy Yankee",
+  "type": "Person",
+  "note": ""
+ },
+ "Sub Urban": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "9ba6d6c4-12fd-4500-a5d7-7d85fe4ee2b9",
+  "via": "nagranie „Stay Still”",
+  "mbName": "Sub Urban",
+  "type": "Person",
+  "note": ""
+ },
+ "Mickie James": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "7a414809-c2da-4772-8568-4af4c03a8721",
+  "via": "nagranie „Somebody's Gonna Pay”",
+  "mbName": "Mickie James",
+  "type": "Person",
+  "note": ""
+ },
+ "Anitta": {
+  "level": "sure",
+  "code": "BR",
+  "mbid": "d606b860-cc03-4959-a3fd-3a24bccf2560",
+  "via": "nagranie „Veneno”",
+  "mbName": "Anitta",
+  "type": "Person",
+  "note": "Brazilian singer"
+ },
+ "CloudNone": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "284ef163-607b-4329-b0da-775cc6c4d065",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "CloudNone",
+  "type": "Person",
+  "note": "electronic dance music (EDM) artist",
+  "viaArea": "United States"
+ },
+ "Matt Van": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "a7c2ac83-5f31-42ad-b23e-4ef25f76ee9b",
+  "via": "nagranie „Faster Now”",
+  "mbName": "Matt Van",
+  "type": "Person",
+  "note": ""
+ },
+ "Olivia Lunny": {
+  "level": "sure",
+  "code": "CA",
+  "mbid": "42b55717-42b9-4dc4-a1ce-cd8dae6fa579",
+  "via": "nagranie „TIMEZONE”",
+  "mbName": "Olivia Lunny",
+  "type": "Person",
+  "note": "Canadian Folk Singer"
+ },
+ "Benson Boone": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "62b914a7-d775-4bb4-bb5e-d46e7df115b5",
+  "via": "nagranie „Little Runaway”",
+  "mbName": "Benson Boone",
+  "type": "Person",
+  "note": ""
+ },
+ "Rita Ora": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "c9dd033c-0270-463c-b3ec-f4b7712486fe",
+  "via": "nagranie „The One”",
+  "mbName": "Rita Ora",
+  "type": "Person",
+  "note": ""
+ },
+ "Imanbek": {
+  "level": "sure",
+  "code": "KZ",
+  "mbid": "23c723b3-f54f-4634-83dc-b2989d05ae88",
+  "via": "nagranie „The One”",
+  "mbName": "Imanbek",
+  "type": "Person",
+  "note": "",
+  "viaArea": "Kazakhstan"
+ },
+ "WATEVA": {
+  "level": "sure",
+  "code": "EE",
+  "mbid": "cec52e62-eea5-463a-8487-aa317e9bb0ac",
+  "via": "nagranie „Get U Off My Mind”",
+  "mbName": "WATEVA",
+  "type": "Group",
+  "note": "Electronic duo from Tallinn, Estonia"
+ },
+ "Karl Killing": {
+  "level": "sure",
+  "code": "EE",
+  "mbid": "6a8eb63f-521b-4c17-9ba4-ddb730b87eae",
+  "via": "nagranie „Get U Off My Mind”",
+  "mbName": "Karl Killing",
+  "type": "Person",
+  "note": ""
+ },
+ "Charley": {
+  "level": "sure",
+  "code": "AU",
+  "mbid": "b1787867-d358-4192-a3f6-1ea9d8b2e069",
+  "via": "nagranie „Worst Taste in Girls”",
+  "mbName": "Charley",
+  "type": "Person",
+  "note": "Sydney pop artist"
+ },
+ "Alice Merton": {
+  "level": "name-only",
+  "code": "CA",
+  "mbid": "7292ba91-0465-4679-a697-6891570ae06c",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Alice Merton",
+  "type": "Person",
+  "note": "singer–songwriter"
+ },
+ "Gaia": {
+  "level": "sure",
+  "code": "IT",
+  "mbid": "210efc30-fed4-4413-bb06-25b016ce39d6",
+  "via": "nagranie „Estasi”",
+  "mbName": "Gaia",
+  "type": "Person",
+  "note": "Italian singer Gaia Gozzi"
+ },
+ "Carmen": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "75ac5ebb-102f-4fba-a386-6c0ea8029faa",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Carmen",
+  "type": "Group",
+  "note": "flamenco-rock band"
+ },
+ "Matilda Mann": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "f02cf5ec-81b7-4558-9946-354ebac1a525",
+  "via": "nagranie „The Day That I Met You”",
+  "mbName": "Matilda Mann",
+  "type": "Person",
+  "note": ""
+ },
+ "IMY2": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "bf044299-cb61-4d60-b3c4-8910e76413b1",
+  "via": "nagranie „Dead To You”",
+  "mbName": "imy2",
+  "type": "Group",
+  "note": ""
+ },
+ "Moyka": {
+  "level": "sure",
+  "code": "NO",
+  "mbid": "785ec5e3-ec57-4813-be85-583af5b3e6e1",
+  "via": "nagranie „Rear View”",
+  "mbName": "Moyka",
+  "type": "Person",
+  "note": "Monica Engeseth"
+ },
+ "Bishop Briggs": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "ee0c82bb-85ca-4a3c-94b8-d7221e74333f",
+  "via": "nagranie „Jekyll & Hide”",
+  "mbName": "Bishop Briggs",
+  "type": "Person",
+  "note": ""
+ },
+ "Filip Sterne": {
+  "level": "name-only",
+  "code": "PL",
+  "mbid": "c2c04635-dac9-442c-b397-076f339d79c9",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Filip Sterne",
+  "type": "Person",
+  "note": ""
+ },
+ "Azure Ryder": {
+  "level": "name-only",
+  "code": "AU",
+  "mbid": "c218e0e6-659d-4bb5-85be-af9d2734fbb8",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Azure Ryder",
+  "type": "Person",
+  "note": ""
+ },
+ "Mimi Webb": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "2cf8b9dd-33d6-4dce-bd5c-d0cf20ec5fb4",
+  "via": "nagranie „Roles Reversed”",
+  "mbName": "Mimi Webb",
+  "type": "Person",
+  "note": ""
+ },
+ "Sivilian": {
+  "level": "none"
+ },
+ "Saya Noé": {
+  "level": "name-only",
+  "code": "HU",
+  "mbid": "2837f323-e58c-459a-9396-16c5aa42c1dc",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Saya Noé",
+  "type": "Person",
+  "note": ""
+ },
+ "Becko": {
+  "level": "sure",
+  "code": "IT",
+  "mbid": "7759c46f-5add-4c61-aabc-e9bf6d42ee84",
+  "via": "nagranie „Lonewolf”",
+  "mbName": "Becko",
+  "type": "Person",
+  "note": "Italian electro DJ, member of Hopes Die Last"
+ },
+ "Stefan": {
+  "level": "no-country",
+  "mbid": "061e5dbb-9708-4a55-b32d-aa236884643b",
+  "via": "nagranie „Lonewolf”",
+  "prev": "sure"
+ },
+ "Red Electric": {
+  "level": "name-only",
+  "code": "XW",
+  "mbid": "02c3bf68-aafe-42aa-8e90-7835cd41fc6b",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Red Electric",
+  "type": "Group",
+  "note": ""
+ },
+ "Mandi Classic": {
+  "level": "none"
+ },
+ "Carolin Kebekus": {
+  "level": "none"
+ },
+ "Gott": {
+  "level": "ambiguous"
+ },
+ "Mauvais Oeil": {
+  "level": "none"
+ },
+ "PONGO": {
+  "level": "none"
+ },
+ "Mathea": {
+  "level": "name-only",
+  "code": "AT",
+  "mbid": "f9e1d7f4-2579-4b3b-a4ff-e0a49f6e0ef0",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Mathea",
+  "type": "Person",
+  "note": "Austrian artist"
+ },
+ "Naaz": {
+  "level": "sure",
+  "code": "NL",
+  "mbid": "eb41464f-f61d-45ac-97a6-cbcaa7c995e5",
+  "via": "nagranie „Taped”",
+  "mbName": "Naaz",
+  "type": "Person",
+  "note": "Dutch singer/songwriter"
+ },
+ "Ava Max": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "add5f522-25df-41c4-815e-0ca9f60b83e4",
+  "via": "nagranie „Last Night on Earth”",
+  "mbName": "Ava Max",
+  "type": "Person",
+  "note": ""
+ },
+ "SANTI FRANCESI": {
+  "level": "sure",
+  "code": "IT",
+  "mbid": "63830920-4f70-4ce5-8742-40976cb0456c",
+  "via": "nagranie „Medicine”",
+  "mbName": "SANTI FRANCESI",
+  "type": "Group",
+  "note": ""
+ },
+ "Marcin Maciejczak": {
+  "level": "name-only",
+  "code": "PL",
+  "mbid": "82d1a90a-1a7f-42a3-a3f9-8dba1fe130f7",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Marcin Maciejczak",
+  "type": "Person",
+  "note": ""
+ },
+ "RAYE": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "8be564c3-dfba-440b-af8c-4ffbceeef45e",
+  "via": "nagranie „Oscar Winning Tears.”",
+  "mbName": "RAYE",
+  "type": "Person",
+  "note": "English singer Rachel Keen"
+ },
+ "Isabella Lovestory": {
+  "level": "sure",
+  "code": "CA",
+  "mbid": "663981c5-3908-4845-abf8-40a3f8edb0ac",
+  "via": "nagranie „Vuelta”",
+  "mbName": "Isabella Lovestory",
+  "type": "Person",
+  "note": ""
+ },
+ "Ryu Ji Hyun": {
+  "level": "none"
+ },
+ "Kim Kyung Hee": {
+  "level": "none"
+ },
+ "Ofelia": {
+  "level": "sure",
+  "code": "PL",
+  "mbid": "1d61065e-e687-4ebb-8b0b-ad38889bdc96",
+  "via": "nagranie „Samuraj (Helena)”",
+  "mbName": "Ofelia",
+  "type": "Person",
+  "note": "Iga Krefft"
+ },
+ "Gia Woods": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "d3cb6be0-7839-47de-ac24-e154c41091e4",
+  "via": "nagranie „HUNGRY”",
+  "mbName": "Gia Woods",
+  "type": "Person",
+  "note": ""
+ },
+ "AVIVA": {
+  "level": "sure",
+  "code": "AU",
+  "mbid": "6b787065-b524-4d5d-b7e4-4080316e1371",
+  "via": "nagranie „Demon Mode”",
+  "mbName": "AViVA",
+  "type": "Person",
+  "note": "Aviva Payne emo pop"
+ },
+ "STILETO": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "72114e01-451f-4fa7-868a-c40b0164ffb9",
+  "via": "nagranie „Demon Mode”",
+  "mbName": "Stileto",
+  "type": "Group",
+  "note": ""
+ },
+ "Effy": {
+  "level": "ambiguous"
+ },
+ "Periishte": {
+  "level": "none"
+ },
+ "HYRA": {
+  "level": "ambiguous"
+ },
+ "Mars Argo": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "4b1e6dd1-490a-4c17-8cfb-3ba993a90c80",
+  "via": "nagranie „I Can Only Be Me”",
+  "mbName": "Mars Argo",
+  "type": "Group",
+  "note": ""
+ },
+ "Fusa Nocta": {
+  "level": "sure",
+  "code": "ES",
+  "mbid": "11213b47-593b-4034-b887-2b34bfa083b7",
+  "via": "nagranie „AYAYAY”",
+  "mbName": "Fusa Nocta",
+  "type": "Person",
+  "note": ""
+ },
+ "Brynn Cartelli": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "2d30a023-3738-4572-a71f-3bbaef4f05da",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Brynn Cartelli",
+  "type": "Person",
+  "note": ""
+ },
+ "TWIN XL": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "bc4b7ffd-561b-443c-9d01-cc7b61ece9af",
+  "via": "nagranie „Friends”",
+  "mbName": "TWIN XL",
+  "type": "Group",
+  "note": ""
+ },
+ "Eves The Behavior": {
+  "level": "sure",
+  "code": "AU",
+  "mbid": "7eb15b5e-112a-4d6a-834f-d8ff18c4bb31",
+  "via": "nagranie „TV”",
+  "mbName": "Eves the Behavior",
+  "type": "Person",
+  "note": ""
+ },
+ "JVKE": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "f29e031f-c6b6-4d52-8edd-dc8e14378e74",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "JVKE",
+  "type": "Person",
+  "note": "American singer and songwriter"
+ },
+ "P!NK": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "f4d5cc07-3bc9-4836-9b15-88a08359bc63",
+  "via": "nagranie „Trustfall”",
+  "mbName": "P!nk",
+  "type": "Person",
+  "note": "American singer/songwriter"
+ },
+ "Troye Sivan": {
+  "level": "none"
+ },
+ "David Kushner": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "684e2403-8dc3-468c-8d4f-c1ee01fb6cd6",
+  "via": "nagranie „Daylight”",
+  "mbName": "David Kushner",
+  "type": "Person",
+  "note": "American singer-songwriter"
+ },
+ "Julia Pośnik": {
+  "level": "sure",
+  "code": "PL",
+  "mbid": "9c14f534-ed91-4b56-977c-0288c1aa82ba",
+  "via": "nagranie „Puszczaj”",
+  "mbName": "Julia Pośnik",
+  "type": "Person",
+  "note": ""
+ },
+ "THE HARDKISS": {
+  "level": "none"
+ },
+ "MONATIK": {
+  "level": "name-only",
+  "code": "UA",
+  "mbid": "c0199391-00f4-483a-aa8a-d1fe27d05dc6",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "MONATIK",
+  "type": "Person",
+  "note": ""
+ },
+ "Conan Gray": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "850a8b03-98a7-4fd3-afbd-5e5520b4ef5f",
+  "via": "nagranie „Overdrive”",
+  "mbName": "Conan Gray",
+  "type": "Person",
+  "note": ""
+ },
+ "TAEMIN": {
+  "level": "sure",
+  "code": "KR",
+  "mbid": "48652da5-f54c-4f65-9c11-0fc05df18075",
+  "via": "nagranie „Criminal”",
+  "mbName": "TAEMIN",
+  "type": "Person",
+  "note": "South Korean singer; SHINee"
+ },
+ "Igo": {
+  "level": "ambiguous"
+ },
+ "Mrozu": {
+  "level": "sure",
+  "code": "PL",
+  "mbid": "50258e35-cbe1-4a38-8183-bb5acab3f9b1",
+  "via": "nagranie „Supermoce”",
+  "mbName": "Mrozu",
+  "type": "Person",
+  "note": "Polish R&B singer"
+ },
+ "Vito Bambino": {
+  "level": "sure",
+  "code": "PL",
+  "mbid": "161c7cf9-b871-4454-a641-4156c10978b7",
+  "via": "nagranie „Supermoce”",
+  "mbName": "Vito Bambino",
+  "type": "Person",
+  "note": ""
+ },
+ "Lana Del Rey": {
+  "level": "ambiguous"
+ },
+ "Machine Gun Kelly": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "f6af669a-56ea-448a-a044-de76181ada33",
+  "via": "nagranie „maybe”",
+  "mbName": "mgk",
+  "type": "Person",
+  "note": "rapper Colson Baker, fka Machine Gun Kelly"
+ },
+ "Bring Me The Horizon": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "074e3847-f67f-49f9-81f1-8c8cea147e8e",
+  "via": "nagranie „maybe”",
+  "mbName": "Bring Me the Horizon",
+  "type": "Group",
+  "note": ""
+ },
+ "Lolita": {
+  "level": "none"
+ },
+ "Valentina Tioli": {
+  "level": "none"
+ },
+ "ABIR": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "b0b4ef2a-d71a-497d-881d-ed7659dc7675",
+  "via": "nagranie „Yallah”",
+  "mbName": "Abir",
+  "type": "Person",
+  "note": "Moroccan-American female pop singer"
+ },
+ "Lauren Spencer": {
+  "level": "none"
+ },
+ "Gayle": {
+  "level": "ambiguous"
+ },
+ "Em Beihold": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "7575e3b8-ba04-4acc-a895-9cc528f86525",
+  "via": "nagranie „Fantasy”",
+  "mbName": "Em Beihold",
+  "type": "Person",
+  "note": ""
+ },
+ "noelle": {
+  "level": "none"
+ },
+ "Paulini": {
+  "level": "name-only",
+  "code": "AU",
+  "mbid": "a58e89ba-f5ed-4a72-9e53-cd88bae7128c",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Paulini",
+  "type": "Person",
+  "note": "Fijian‐born Australian singer, songwriter and actress"
+ },
+ "girl in red": {
+  "level": "sure",
+  "code": "NO",
+  "mbid": "4ae429fe-735c-4968-8253-a591421b1bd0",
+  "via": "nagranie „midnight love”",
+  "mbName": "girl in red",
+  "type": "Person",
+  "note": ""
+ },
+ "LUNA": {
+  "level": "sure",
+  "code": "PL",
+  "mbid": "44b6a547-3929-4f08-91c3-200d640407fd",
+  "via": "nagranie „Już nie zasnę”",
+  "mbName": "LUNA",
+  "type": "Person",
+  "note": "Polish singer‐songwriter"
+ },
+ "Drax Project": {
+  "level": "name-only",
+  "code": "NZ",
+  "mbid": "88e53b5e-fb4d-45fa-bd80-6c01af8f2c3b",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Drax Project",
+  "type": "Group",
+  "note": "New Zealand pop band"
+ },
+ "Hailee Steinfeld": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "373f5bcf-f1ce-4515-83ed-0b8ed636bc14",
+  "via": "nagranie „Woke Up Late”",
+  "mbName": "Hailee Steinfeld",
+  "type": "Person",
+  "note": ""
+ },
+ "Feuerschwanz": {
+  "level": "none"
+ },
+ "Mulher Coité": {
+  "level": "none"
+ },
+ "Ocean Tisdall": {
+  "level": "name-only",
+  "code": "IE",
+  "mbid": "02300ccb-8b12-4b6d-8044-6d267cef161e",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Ocean Tisdall",
+  "type": "Person",
+  "note": "Irish pop artist",
+  "viaArea": "Wicklow"
+ },
+ "twocolors": {
+  "level": "sure",
+  "code": "DE",
+  "mbid": "69f3c930-4e8b-4798-9b36-08bd8ffa930c",
+  "via": "nagranie „Heavy Metal Love”",
+  "mbName": "twocolors",
+  "type": "Group",
+  "note": ""
+ },
+ "Agnes": {
+  "level": "sure",
+  "code": "SE",
+  "mbid": "54e93235-2034-478d-b47b-a985828193b7",
+  "via": "nagranie „Fingers Crossed”",
+  "mbName": "Agnes",
+  "type": "Person",
+  "note": "Swedish singer Agnes Carlsson"
+ },
+ "Elsa": {
+  "level": "ambiguous"
+ },
+ "Emilie": {
+  "level": "ambiguous"
+ },
+ "Daedric": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "46835ed2-ecda-4a71-8293-eed99816fb27",
+  "via": "nagranie „Wretched”",
+  "mbName": "Daedric",
+  "type": "Person",
+  "note": ""
+ },
+ "Sabrina Carpenter": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "1882fe91-cdd9-49c9-9956-8e06a3810bd4",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Sabrina Carpenter",
+  "type": "Person",
+  "note": ""
+ },
+ "Jeremy Shada": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "af2d5d90-9e40-4e3c-8a94-55c9a2d14468",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Jeremy Shada",
+  "type": "Person",
+  "note": "",
+  "viaArea": "Boise"
+ },
+ "K.Flay": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "d1fc999f-6184-41a6-bcb1-7c59bf74a6e1",
+  "via": "nagranie „Giver”",
+  "mbName": "K.Flay",
+  "type": "Person",
+  "note": ""
+ },
+ "July Jones": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "fc038e00-d4af-4a7b-99f0-4bedb99e3c80",
+  "via": "nagranie „Loner”",
+  "mbName": "July Jones",
+  "type": "Person",
+  "note": "British-Slovenian artist"
+ },
+ "Winona Oak": {
+  "level": "sure",
+  "code": "SE",
+  "mbid": "6ceb21f1-fb1a-4c03-92dc-0ebc939dccb0",
+  "via": "nagranie „Piano in the Sky”",
+  "mbName": "Winona Oak",
+  "type": "Person",
+  "note": ""
+ },
+ "HELLOVENUS": {
+  "level": "name-only",
+  "code": "KR",
+  "mbid": "dfa88d06-1e44-4916-b070-840c70bdbc4a",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "HELLOVENUS",
+  "type": "Group",
+  "note": ""
+ },
+ "Bree Runway": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "5e16b922-46b1-435d-a8e0-b33bf9895ab9",
+  "via": "nagranie „ATM (BREEMIX / SOLO VERSION)”",
+  "mbName": "Bree Runway",
+  "type": "Person",
+  "note": ""
+ },
+ "Missy Elliott": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "a0b8cb9e-7532-45fe-a74c-30e7c4009a39",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Missy Elliott",
+  "type": "Person",
+  "note": "American rapper, singer, dancer & record producer"
+ },
+ "Evangelia": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "084ec233-d663-42a0-850f-7fd3d11c19b2",
+  "via": "nagranie „Páli - English Version”",
+  "mbName": "Evangelia",
+  "type": "Person",
+  "note": "US/Greek singer Evangelia Psarakis"
+ },
+ "Mente Fuerte": {
+  "level": "none"
+ },
+ "Julia Wieniawa": {
+  "level": "sure",
+  "code": "PL",
+  "mbid": "51c65017-603e-4274-bcee-3666fad17169",
+  "via": "nagranie „Nie muszę”",
+  "mbName": "Julia Wieniawa",
+  "type": "Person",
+  "note": "Polish singer and actor"
+ },
+ "Zella Day": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "84f246f7-663b-40cf-a66f-336e8b314836",
+  "via": "nagranie „East of Eden”",
+  "mbName": "Zella Day",
+  "type": "Person",
+  "note": ""
+ },
+ "Jade LeMac": {
+  "level": "no-country",
+  "mbid": "badf41dd-ead5-4201-b093-6c86e90daf35",
+  "via": "nagranie „Aimed to Kill”",
+  "prev": "sure"
+ },
+ "Mabel": {
+  "level": "ambiguous"
+ },
+ "Donna Missal": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "53e38fd8-b1e6-4df3-8676-632c7b906dc9",
+  "via": "nagranie „Flicker”",
+  "mbName": "Donna Missal",
+  "type": "Person",
+  "note": ""
+ },
+ "SHANGUY": {
+  "level": "no-country",
+  "mbid": "3f4b212b-79c7-47a3-af61-04b6625fb59f",
+  "via": "nagranie „La Louze”",
+  "prev": "sure"
+ },
+ "Kizo": {
+  "level": "name-only",
+  "code": "PL",
+  "mbid": "e54b1e17-d6ab-4b9f-884c-227e5aa56112",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Kizo",
+  "type": "Person",
+  "note": "Polish MC"
+ },
+ "Bletka": {
+  "level": "sure",
+  "code": "PL",
+  "mbid": "623a19d6-32f0-41a4-bd04-3488bd9a138c",
+  "via": "nagranie „Taxi”",
+  "mbName": "Bletka",
+  "type": "Person",
+  "note": ""
+ },
+ "Chrisssy Chlapecka": {
+  "level": "none"
+ },
+ "Shenseea": {
+  "level": "sure",
+  "code": "JM",
+  "mbid": "c99aa692-67a6-468f-9d97-b6e36c401f6b",
+  "via": "nagranie „Curious”",
+  "mbName": "Shenseea",
+  "type": "Person",
+  "note": "Jamaican singer"
+ },
+ "LOWES": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "024f620d-450e-4088-8b8a-9a380d397669",
+  "via": "nagranie „Game of Love”",
+  "mbName": "LOWES",
+  "type": "Group",
+  "note": ""
+ },
+ "Sadye": {
+  "level": "no-country",
+  "mbid": "e96a4d25-4fcf-49a8-b640-545dff9ce522",
+  "via": "nagranie „Biblical”",
+  "prev": "sure"
+ },
+ "Lxandra": {
+  "level": "sure",
+  "code": "DE",
+  "mbid": "45fe559a-48eb-41c9-a70d-35846d194164",
+  "via": "nagranie „Careful What I Dream Of”",
+  "mbName": "Lxandra",
+  "type": "Person",
+  "note": ""
+ },
+ "Madelline": {
+  "level": "sure",
+  "code": "CA",
+  "mbid": "a71454ac-3215-4dcb-aec8-680cd13bc306",
+  "via": "nagranie „dopamine”",
+  "mbName": "Madelline",
+  "type": "Person",
+  "note": "Madeline M. Harvey"
+ },
+ "Joanne": {
+  "level": "ambiguous"
+ },
+ "Parade of Planets": {
+  "level": "sure",
+  "code": "BY",
+  "mbid": "32893d50-c3b9-4302-b644-68e9b443a9ca",
+  "via": "nagranie „Toi et moi”",
+  "mbName": "Parade of Planets",
+  "type": "Group",
+  "note": "Belarusian electronic / dance pop band"
+ },
+ "Jenny Mayhem": {
+  "level": "name-only",
+  "code": "CA",
+  "mbid": "a11205d7-098e-45c2-8a6c-dad3086827e0",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Jenny Mayhem",
+  "type": "Person",
+  "note": ""
+ },
+ "Sugar Jesus": {
+  "level": "none"
+ },
+ "Oska Zaky": {
+  "level": "name-only",
+  "code": "GB",
+  "mbid": "b2654f68-f612-4373-bc6b-ee4bfab5f8d1",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Oska Zaky",
+  "type": "Person",
+  "note": ""
+ },
+ "Bianca": {
+  "level": "sure",
+  "code": "AU",
+  "mbid": "06690b1e-0884-4447-9918-a4941bbe3ffd",
+  "via": "nagranie „Loop”",
+  "mbName": "Bianca",
+  "type": "Person",
+  "note": "EDM vocalist \"Fight Bout Nothing,\" \"Waiting,\" \"Better Off Alone\""
+ },
+ "Leo Gassmann": {
+  "level": "name-only",
+  "code": "IT",
+  "mbid": "79320ea1-1190-4f5f-9233-0839441eeebc",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Leo Gassmann",
+  "type": "Person",
+  "note": ""
+ },
+ "Miss Petty": {
+  "level": "name-only",
+  "code": "CZ",
+  "mbid": "978b4e11-4bfb-4928-bfe9-256ac60fd938",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Miss Petty",
+  "type": null,
+  "note": ""
+ },
+ "Fleurie": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "6246cb0e-cf51-446d-b723-35ee10578474",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Fleurie",
+  "type": "Person",
+  "note": ""
+ },
+ "R.O": {
+  "level": "ambiguous"
+ },
+ "Konoba": {
+  "level": "sure",
+  "code": "BE",
+  "mbid": "61582241-f1cd-4814-bc19-872ad245e503",
+  "via": "nagranie „Till We Get There”",
+  "mbName": "Konoba",
+  "type": "Person",
+  "note": "Raphael Esterhazy, Belgian songwriter"
+ },
+ "Bloom": {
+  "level": "ambiguous"
+ },
+ "Nonô": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "9c7e1d1d-e6b3-49ab-9eda-8513470996f8",
+  "via": "nagranie „Lovesick”",
+  "mbName": "Nonô",
+  "type": "Person",
+  "note": "Nonô Lellis"
+ },
+ "Chymes": {
+  "level": "sure",
+  "code": "AU",
+  "mbid": "cc5a84b3-513d-4b80-b351-8f4c7d997c34",
+  "via": "nagranie „See You in Hell”",
+  "mbName": "Chymes",
+  "type": "Person",
+  "note": "australian singer and songwriter Kiersten Nyman"
+ },
+ "Madison Rose": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "ace854b9-53cf-4387-96c7-4a88d6bcb66a",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Madison Rose",
+  "type": "Person",
+  "note": ""
+ },
+ "RORI": {
+  "level": "sure",
+  "code": "BE",
+  "mbid": "1ccf5ed1-2c31-4512-a2c4-6225644886e0",
+  "via": "nagranie „Truth Hurts”",
+  "mbName": "RORI",
+  "type": "Person",
+  "note": "Belgian pop singer Camille Gemoets"
+ },
+ "Syence": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "6e70ded0-93f3-4ec8-aaad-0692e8e22f9d",
+  "via": "nagranie „H8 U Right Now”",
+  "mbName": "Syence",
+  "type": "Group",
+  "note": ""
+ },
+ "Emily Falvey": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "3955bee2-cfd3-439d-bfed-03a7a8914042",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Emily Falvey",
+  "type": "Person",
+  "note": ""
+ },
+ "SASZAN": {
+  "level": "name-only",
+  "code": "PL",
+  "mbid": "78603265-417b-48f9-9e3f-37b1b19a9e95",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Saszan",
+  "type": "Person",
+  "note": ""
+ },
+ "Aland": {
+  "level": "none"
+ },
+ "Michael Soul": {
+  "level": "none"
+ },
+ "Laur Elle": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "536c378b-7425-44d3-8ad6-5dfabf7fe603",
+  "via": "nagranie „The Man”",
+  "mbName": "Laur Elle",
+  "type": "Person",
+  "note": "American singer-songwriter"
+ },
+ "GFOTY": {
+  "level": "name-only",
+  "code": "GB",
+  "mbid": "fd92821e-ef34-4c7a-bde1-b4458169f940",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "GFOTY",
+  "type": "Person",
+  "note": ""
+ },
+ "Ntsoaki Kutoane": {
+  "level": "none"
+ },
+ "HUNGER": {
+  "level": "sure",
+  "code": "AT",
+  "mbid": "279252fa-79bb-446d-8ed2-5135b44704cf",
+  "via": "nagranie „Honey”",
+  "mbName": "HUNGER",
+  "type": "Group",
+  "note": "Indie band from Austria"
+ },
+ "Empress Of": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "91cd6a5a-e0db-4329-837e-9b6479d1ed2d",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Empress Of",
+  "type": "Person",
+  "note": "Honduran‐American singer"
+ },
+ "Luna Vexa": {
+  "level": "no-country",
+  "mbid": "c0cd6002-4e68-46f3-bb3e-4cc9de316717",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "prev": "name-only"
+ },
+ "Rosenfeld": {
+  "level": "none"
+ },
+ "Alida": {
+  "level": "sure",
+  "code": "NO",
+  "mbid": "060dba2d-5633-4500-a451-c42867f43e9d",
+  "via": "nagranie „Feathers”",
+  "mbName": "Alida",
+  "type": "Person",
+  "note": "Norwegian singer Alida Garpestad Peck"
+ },
+ "Slayyyter": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "9058d01e-8afc-47a4-8664-621fb5f159c0",
+  "via": "nagranie „Miss Belladonna”",
+  "mbName": "Slayyyter",
+  "type": "Person",
+  "note": "American pop singer"
+ },
+ "Shalisa": {
+  "level": "none"
+ },
+ "Tomash": {
+  "level": "name-only",
+  "code": "PL",
+  "mbid": "2e02cda1-bcdd-4e85-a5bb-ec3a8b4f304d",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "tomash",
+  "type": "Person",
+  "note": "Polish singer-songwriter, musician; former member of 4Dreamers"
+ },
+ "Andromida": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "8e71ae04-e368-4e3a-8c5a-e9fdbe5b35b9",
+  "via": "nagranie „Conquer (instrumental)”",
+  "mbName": "Andromida",
+  "type": "Group",
+  "note": "one man progressive metal project"
+ },
+ "Fight The Fade": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "85d4112d-6296-41c0-b0be-26f347234286",
+  "via": "nagranie „Conquer”",
+  "mbName": "Fight the Fade",
+  "type": "Group",
+  "note": ""
+ },
+ "ROLA": {
+  "level": "sure",
+  "code": "DE",
+  "mbid": "1e4b12fc-290e-440d-81c4-4ea6f0f67184",
+  "via": "nagranie „Nur Du II”",
+  "mbName": "Rola",
+  "type": "Person",
+  "note": "German R&B singer"
+ },
+ "Andrew Cushin": {
+  "level": "no-country",
+  "mbid": "ea3552ed-715d-42e8-b1ad-116c2605e03c",
+  "via": "nagranie „4.5%”",
+  "prev": "sure"
+ },
+ "Izabela Kisio Skorupa": {
+  "level": "name-only",
+  "code": "PL",
+  "mbid": "20fa6cc3-e859-41aa-a3ea-92e1c948c22c",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Izabela Kisio Skorupa",
+  "type": "Person",
+  "note": "Polish influencer"
+ },
+ "Lasuczita": {
+  "level": "none"
+ },
+ "Boro": {
+  "level": "ambiguous"
+ },
+ "Agoney": {
+  "level": "name-only",
+  "code": "ES",
+  "mbid": "0fc60d07-945c-4d88-a87b-60e3af60c205",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "Agoney",
+  "type": "Person",
+  "note": "Cantante"
+ },
+ "Fred Roberts": {
+  "level": "sure",
+  "code": "GB",
+  "mbid": "0c0bd1fc-8045-4ed2-b2ab-fdd1326b2e6c",
+  "via": "nagranie „Runaway”",
+  "mbName": "Fred Roberts",
+  "type": "Person",
+  "note": ""
+ },
+ "Leah Kate": {
+  "level": "sure",
+  "code": "US",
+  "mbid": "1daa6d4d-a626-427a-a779-0da18e349494",
+  "via": "nagranie „Super Over”",
+  "mbName": "Leah Kate",
+  "type": "Person",
+  "note": ""
+ },
+ "Claudia Neuser": {
+  "level": "no-country",
+  "mbid": "ee7fb659-02ce-430f-b901-1432d9f17177",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "prev": "name-only"
+ },
+ "Promis3": {
+  "level": "sure",
+  "code": "BE",
+  "mbid": "d5d905d6-dd3e-4820-aa8b-1c181f1be876",
+  "via": "nagranie „Atlantis - D V D Fragrance”",
+  "mbName": "Promis3",
+  "type": "Group",
+  "note": "Belgian electronic pop duo"
+ },
+ "The Chainsmokers": {
+  "level": "name-only",
+  "code": "US",
+  "mbid": "91a81925-92f9-4fc9-b897-93cf01226282",
+  "via": "sama nazwa (jedyny artysta o tej nazwie)",
+  "mbName": "The Chainsmokers",
+  "type": "Group",
+  "note": ""
+ },
+ "Ebba": {
+  "level": "ambiguous"
+ },
+ "Cyber": {
+  "level": "none"
+ }
+}

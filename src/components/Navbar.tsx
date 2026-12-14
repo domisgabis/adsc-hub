@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { BarChart3, ChevronDown, Database, ListMusic, Menu, Settings, X } from 'lucide-react';
+import { BarChart3, ChevronDown, Library, ListMusic, Menu, Settings, X } from 'lucide-react';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { managementMenu } from '../lib/permissions';
 import { Flag } from './ui';
@@ -50,7 +50,7 @@ export function Navbar() {
         <span className="inline-flex items-center gap-2"><ListMusic className="h-4 w-4 text-cyan-400" />Edycje</span>
       </NavLink>
       <NavLink to="/database" className={navClass} onClick={closeAll}>
-        <span className="inline-flex items-center gap-2"><Database className="h-4 w-4 text-violet-400" />Piosenki i artyści</span>
+        <span className="inline-flex items-center gap-2"><Library className="h-4 w-4 text-violet-400" />Archiwum</span>
       </NavLink>
       <NavLink to="/stats" className={navClass} onClick={closeAll}>
         <span className="inline-flex items-center gap-2"><BarChart3 className="h-4 w-4 text-amber-400" />Statystyki</span>

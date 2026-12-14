@@ -114,7 +114,7 @@ export function SongPage() {
 
   useLoad(load);
 
-  if (error) return <Notice tone="warning">{error} <Link to="/database" className="underline">Baza piosenek</Link></Notice>;
+  if (error) return <Notice tone="warning">{error} <Link to="/database" className="underline">Archiwum</Link></Notice>;
   if (!data) return <Loading label="Wczytywanie piosenki..." />;
 
   const { song, artists, contests, preselections } = data;

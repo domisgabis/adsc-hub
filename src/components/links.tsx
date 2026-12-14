@@ -55,13 +55,14 @@ export function ArtistLink({ artistId, children, className = '' }: { artistId: n
 }
 
 /** Artyści połączeni „&”, każdy jako osobny link. */
-export function ArtistLinks({ artists, fallback = '', className = '' }: { artists: ArtistRef[]; fallback?: string; className?: string }) {
+export function ArtistLinks({ artists, fallback = '', className = '', flags = true }: { artists: ArtistRef[]; fallback?: string; className?: string; flags?: boolean }) {
   if (!artists.length) return <span className={className}>{fallback}</span>;
   return (
     <span className={className}>
       {artists.map((artist, index) => (
         <Fragment key={artist.id}>
           {index > 0 && ' & '}
+          {flags && artist.country && <Flag country={artist.country} className="mr-1 inline-block h-[0.7em] w-[1em] align-[-0.02em]" />}
           <ArtistLink artistId={artist.id}>{artist.name}</ArtistLink>
         </Fragment>
       ))}
