@@ -401,6 +401,10 @@ export interface Database {
         Args: { p_slug: string };
         Returns: Json;
       };
+      get_song_of_the_day: {
+        Args: Record<string, never>;
+        Returns: number | null;
+      };
       admin_reset_user_password: {
         Args: { p_user_id: string };
         Returns: Array<{ email: string; password: string }>;

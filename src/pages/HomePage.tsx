@@ -13,29 +13,15 @@ import type { editions } from '../types/database';
 type Todo = { label: string; done: boolean; to: string };
 type SongOfDay = { entry: EntryView; edition: editions | null };
 
-/** Deterministyczny indeks dnia (lokalnie) — ta sama piosenka dla wszystkich przez całą dobę. */
-function dayHash(): number {
-  const today = new Date();
-  const key = `${today.getFullYear()}-${today.getMonth() + 1}-${today.getDate()}`;
-  let hash = 2166136261;
-  for (const char of key) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-  return hash >>> 0;
-}
-
+/**
+ * Piosenka dnia jest losowana w bazie raz na dobę (północ czasu polskiego,
+ * zadanie pg_cron) i zapisywana — frontend tylko ją odczytuje, więc w ciągu
+ * dnia nic jej nie zmienia.
+ */
 async function loadSongOfDay(): Promise<SongOfDay | null> {
-  const { count } = await supabase
-    .from('entry_songs')
-    .select('id', { count: 'exact', head: true })
-    .eq('is_approved_for_edition', true);
-  if (!count) return null;
-  const offset = dayHash() % count;
-  const { data: songRows } = await supabase
-    .from('entry_songs')
-    .select('*')
-    .eq('is_approved_for_edition', true)
-    .order('id')
-    .range(offset, offset);
-  const song = songRows?.[0];
+  const { data: songId, error } = await supabase.rpc('get_song_of_the_day');
+  if (error || songId == null) return null;
+  const { data: song } = await supabase.from('entry_songs').select('*').eq('id', songId).maybeSingle();
   if (!song) return null;
   const { data: entry } = await supabase.from('entries').select('*').eq('id', song.entry_id).maybeSingle();
   if (!entry) return null;
