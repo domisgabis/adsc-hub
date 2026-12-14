@@ -1,0 +1,91 @@
+import { Fragment, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import type { ArtistRef } from '../lib/data';
+import type { countries } from '../types/database';
+import { Flag } from './ui';
+
+const linkClass = 'hover:text-cyan-200 hover:underline decoration-cyan-400/50 underline-offset-2';
+
+/** Adres strony uczestnika: profil użytkownika, a bez konta — strona kraju. */
+function participantPath(userId: string | null | undefined, countryId: number | null | undefined): string | null {
+  if (userId) return `/users/${userId}`;
+  if (countryId != null) return `/countries/${countryId}`;
+  return null;
+}
+
+/** Link do strony uczestnika (kraj + nick). */
+export function ParticipantLink({ userId, countryId, children, className = '' }: {
+  userId: string | null | undefined;
+  countryId: number | null | undefined;
+  children: ReactNode;
+  className?: string;
+}) {
+  const path = participantPath(userId, countryId);
+  if (!path) return <span className={className}>{children}</span>;
+  return <Link to={path} className={`${linkClass} ${className}`}>{children}</Link>;
+}
+
+/** Flaga, nazwa kraju i (opcjonalnie) nick — całość klikalna. */
+export function ParticipantBadge({ userId, country, countryId, displayName, flagClass = 'h-4 w-6', className = '', showNick = true }: {
+  userId: string | null | undefined;
+  country: Pick<countries, 'flag_url' | 'code' | 'name'> | null | undefined;
+  countryId: number | null | undefined;
+  displayName?: string | null;
+  flagClass?: string;
+  className?: string;
+  showNick?: boolean;
+}) {
+  return (
+    <ParticipantLink userId={userId} countryId={countryId} className={`inline-flex min-w-0 items-center gap-2 ${className}`}>
+      <Flag country={country} className={flagClass} />
+      <span className="truncate">
+        {country?.name ?? 'Brak kraju'}
+        {showNick && displayName && <span className="font-normal text-slate-400"> ({displayName})</span>}
+      </span>
+    </ParticipantLink>
+  );
+}
+
+export function SongLink({ songId, children, className = '' }: { songId: number; children: ReactNode; className?: string }) {
+  return <Link to={`/songs/${songId}`} className={`${linkClass} ${className}`}>{children}</Link>;
+}
+
+export function ArtistLink({ artistId, children, className = '' }: { artistId: number; children: ReactNode; className?: string }) {
+  return <Link to={`/artists/${artistId}`} className={`${linkClass} ${className}`}>{children}</Link>;
+}
+
+/** Artyści połączeni „&”, każdy jako osobny link. */
+export function ArtistLinks({ artists, fallback = '', className = '' }: { artists: ArtistRef[]; fallback?: string; className?: string }) {
+  if (!artists.length) return <span className={className}>{fallback}</span>;
+  return (
+    <span className={className}>
+      {artists.map((artist, index) => (
+        <Fragment key={artist.id}>
+          {index > 0 && ' & '}
+          <ArtistLink artistId={artist.id}>{artist.name}</ArtistLink>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+/** „Artyści — Tytuł” z linkami do artystów i piosenki. */
+export function SongCredit({ songId, title, artists, className = '' }: {
+  songId: number | null | undefined;
+  title: string | null | undefined;
+  artists: ArtistRef[];
+  className?: string;
+}) {
+  if (songId == null || !title) return <span className={`text-slate-500 ${className}`}>brak piosenki</span>;
+  return (
+    <span className={className}>
+      <ArtistLinks artists={artists} />
+      {artists.length > 0 && ' — '}
+      <SongLink songId={songId} className="font-semibold">{title}</SongLink>
+    </span>
+  );
+}
+
+export function EditionLink({ editionId, children, className = '' }: { editionId: number; children: ReactNode; className?: string }) {
+  return <Link to={`/editions/${editionId}`} className={`${linkClass} ${className}`}>{children}</Link>;
+}

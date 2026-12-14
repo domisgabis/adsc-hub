@@ -10,28 +10,22 @@ export type Json =
 // Typy ENUM z bazy PostgreSQL w Supabase
 // ============================================================================
 
-export const USER_ROLE_VALUES = [
-  'moderator',
-  'technician',
-  'deputy_admin',
-  'admin',
-] as const;
-
-export type user_role_enum = (typeof USER_ROLE_VALUES)[number];
-
 /**
- * Jedyna rola użytkownika w public.profiles.role.
- * Rozszerzenie o nową rolę wymaga dopisania jej do USER_ROLE_VALUES.
+ * Wartości public.system_role_enum. Rozszerzenie ENUM w bazie
+ * (ALTER TYPE ... ADD VALUE) wymaga dopisania nowej wartości tutaj
+ * oraz w src/lib/permissions.ts.
  */
-export type UserRole = user_role_enum;
-export type system_role_enum = user_role_enum;
-
-export const PANEL_ROLES: readonly UserRole[] = [
+export const SYSTEM_ROLE_VALUES = [
   'moderator',
   'technician',
   'deputy_admin',
   'admin',
 ] as const;
+
+export type system_role_enum = (typeof SYSTEM_ROLE_VALUES)[number];
+
+/** Jedyna rola wyższa w public.profiles.role (null = zwykły uczestnik). */
+export type UserRole = system_role_enum;
 
 export type edition_status_enum =
   | 'draft'
@@ -67,6 +61,9 @@ export type vote_bucket_enum =
   | 'final_jury'
   | 'final_tele';
 
+/** heat = DSQ zeruje kraj w całej edycji, final = tylko w finale (wynik heatu zostaje). */
+export type dsq_stage_enum = 'heat' | 'final';
+
 export type ticket_kind_enum = 'bug' | 'idea';
 
 export type ticket_status_enum = 'open' | 'in_progress' | 'resolved' | 'closed';
@@ -76,58 +73,59 @@ export type notification_status_enum = 'pending' | 'sent' | 'failed';
 export type bookmaker_market_type_enum = 'to_qualify_final' | 'to_win_edition';
 
 // ============================================================================
-// Tabele i widoki bazy danych
+// Tabele bazy danych (zgodne z public.* w Supabase — bigint/smallint → number)
 // ============================================================================
 
 export interface countries {
-  id: string;
+  id: number;
   code: string;
   name: string;
   flag_url: string | null;
-  created_at?: string;
+  created_at: string;
 }
 
 export interface profiles {
   id: string;
-  display_name: string | null;
-  country_id: string | null;
+  display_name: string;
+  country_id: number | null;
   role: UserRole | null;
   email_reminders_enabled: boolean;
   banned_until_edition_number: number | null;
+  /** Ban bezterminowy (niezależny od banned_until_edition_number). */
+  ban_permanent: boolean;
   ban_reason: string | null;
-  created_at?: string;
-  updated_at?: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface invites {
   id: string;
   token: string;
   role: UserRole | null;
-  created_by: string | null;
-  expires_at: string | null;
-  used_at: string | null;
-  used_by: string | null;
+  created_by: string;
+  expires_at: string;
   created_at: string;
 }
 
 export interface artists {
-  id: string;
+  id: number;
   canonical_name: string;
-  notes: string | null;
-  created_at?: string;
+  created_at: string;
 }
 
 export interface artist_aliases {
-  id: string;
-  artist_id: string;
+  id: number;
+  artist_id: number;
   alias_name: string;
-  created_at?: string;
+  created_at: string;
 }
 
 export interface editions {
-  id: string;
+  id: number;
   edition_number: number;
   title: string;
+  /** Miejsce organizacji edycji. */
+  location: string | null;
   status: edition_status_enum;
   host_user_id: string | null;
   host_overridden: boolean;
@@ -143,187 +141,200 @@ export interface editions {
   bookmaker_open: boolean;
   bookmaker_published: boolean;
   bookmaker_published_at: string | null;
-  created_at?: string;
+  created_at: string;
 }
 
 export interface heats {
-  id: string;
-  edition_id: string;
+  id: number;
+  edition_id: number;
   heat_number: number;
   name: string;
   is_final: boolean;
+  /** NULL = liczba awansów według reguły edycji; liczba = ręczna korekta. */
   qualifiers_count: number | null;
   qualifiers_manual_override: boolean;
   voting_open: boolean;
   results_published: boolean;
-  created_at?: string;
+  created_at: string;
 }
 
 export interface heat_point_rules {
-  id: string;
-  heat_id: string;
+  id: number;
+  heat_id: number;
   rank_position: number;
   points: number;
 }
 
 export interface entries {
-  id: string;
-  edition_id: string;
-  user_id: string;
-  country_id: string;
+  id: number;
+  edition_id: number;
+  /** NULL tylko w archiwalnych edycjach (kraj bez konta). */
+  user_id: string | null;
+  country_id: number;
   selection_type: selection_type_enum;
   status: entry_status_enum;
   is_host_entry: boolean;
-  heat_id: string | null;
+  heat_id: number | null;
   running_order: number | null;
-  qualified_to_final: boolean;
+  qualified_to_final: boolean | null;
   is_dsq: boolean;
+  /** DNF — wycofanie się z udziału (bez kary); etap w dsq_stage. */
+  is_dnf: boolean;
+  /** Etap, którego dotyczy DSQ lub DNF. */
+  dsq_stage: dsq_stage_enum;
   dsq_reason: string | null;
   dsq_at: string | null;
   submitted_at: string | null;
   reviewed_by: string | null;
   reviewed_at: string | null;
-  created_at?: string;
+  created_at: string;
 }
 
 export interface entry_songs {
-  id: string;
-  entry_id: string;
+  id: number;
+  entry_id: number;
   title: string;
   youtube_url: string;
   recap_timestamp_sec: number | null;
   song_role: song_role_enum;
   backup_priority: number | null;
   is_approved_for_edition: boolean;
-  created_at?: string;
+  created_at: string;
 }
 
 export interface song_artists {
-  song_id: string;
-  artist_id: string;
+  song_id: number;
+  artist_id: number;
   artist_order: number;
 }
 
 export interface preselection_votes {
-  id: string;
-  entry_id: string;
-  song_id: string;
+  id: number;
+  entry_id: number;
+  song_id: number;
   voter_user_id: string;
   points: number;
-  created_at?: string;
+  created_at: string;
 }
 
 export interface user_rankings {
-  id: string;
+  id: number;
   user_id: string;
-  edition_id: string;
+  edition_id: number;
   scope: ranking_scope_enum;
-  heat_id: string | null;
-  updated_at?: string;
+  heat_id: number | null;
+  updated_at: string;
 }
 
 export interface user_ranking_items {
-  ranking_id: string;
-  song_id: string;
+  ranking_id: number;
+  song_id: number;
   position: number;
 }
 
 export interface votes {
-  id: string;
-  heat_id: string | null;
-  voter_user_id: string;
-  voter_country_id: string | null;
+  id: number;
+  heat_id: number;
+  /** NULL tylko w archiwalnych edycjach (kraj bez konta). */
+  voter_user_id: string | null;
+  voter_country_id: number;
   vote_bucket: vote_bucket_enum;
-  submitted_at?: string;
+  submitted_at: string;
 }
 
 export interface vote_items {
-  id: string;
-  vote_id: string;
-  song_id: string;
+  id: number;
+  vote_id: number;
+  song_id: number;
   rank_position: number;
   points_awarded: number;
   zeroed_by_dsq: boolean;
-  created_at?: string;
+  created_at: string;
 }
 
 export interface support_tickets {
-  id: string;
+  id: number;
   user_id: string;
   kind: ticket_kind_enum;
   title: string;
   description: string;
   status: ticket_status_enum;
-  created_at?: string;
-  updated_at?: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface email_templates {
-  id: string;
+  id: number;
   event_key: string;
   subject: string;
   body_html: string;
   is_enabled: boolean;
   updated_by: string | null;
-  updated_at?: string;
+  updated_at: string;
 }
 
 export interface discord_notifications {
-  id: string;
+  id: number;
   event_type: string;
   channel_key: string | null;
   payload: Json;
   status: notification_status_enum;
   error_message: string | null;
   created_by: string | null;
-  created_at?: string;
+  created_at: string;
   sent_at: string | null;
 }
 
 export interface stat_queries {
-  id: string;
+  id: number;
   slug: string;
   title: string;
   description: string | null;
   sql_query: string;
   is_public: boolean;
   created_by: string | null;
-  created_at?: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface bookmaker_odds {
-  id: string;
-  edition_id: string;
+  id: number;
+  edition_id: number;
   market_type: bookmaker_market_type_enum;
   voter_user_id: string;
-  entry_id: string;
+  entry_id: number;
   probability_pct: number;
   is_locked: boolean;
-  created_at?: string;
-  updated_at?: string;
+  created_at: string;
+  updated_at: string;
 }
 
-export interface bookmaker_published_odds {
-  edition_id: string;
+/** Wiersz zwracany przez RPC get_published_odds. */
+export interface published_odds {
   market_type: bookmaker_market_type_enum;
-  entry_id: string;
-  country_id: string;
-  country_name: string;
-  country_code: string;
-  flag_url: string | null;
+  entry_id: number;
   avg_probability_pct: number;
-  sum_probability_pct: number;
   votes_count: number;
+}
+
+export interface invite_validation {
+  valid: boolean;
+  reason: string | null;
+  role: UserRole | null;
+  expires_at: string | null;
 }
 
 // ============================================================================
 // Definicja schematu dla klienta @supabase/supabase-js
 // ============================================================================
 
-type TableDef<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
-  Row: Row;
-  Insert: Insert;
-  Update: Update;
+/** Typ mapowany — interfejsy nie mają sygnatury indeksu wymaganej przez supabase-js. */
+type Plain<T> = { [K in keyof T]: T[K] };
+
+type TableDef<Row> = {
+  Row: Plain<Row>;
+  Insert: Plain<Partial<Row>>;
+  Update: Plain<Partial<Row>>;
   Relationships: [];
 };
 
@@ -352,44 +363,51 @@ export interface Database {
       bookmaker_odds: TableDef<bookmaker_odds>;
       invites: TableDef<invites>;
     };
-    Views: {
-      bookmaker_published_odds: {
-        Row: bookmaker_published_odds;
-        Relationships: [];
-      };
-    };
+    Views: Record<string, never>;
     Functions: {
       validate_invite_token: {
         Args: { p_token: string };
-        Returns: unknown;
+        Returns: Plain<invite_validation>[];
       };
       get_available_countries: {
         Args: Record<string, never>;
-        Returns: unknown;
+        Returns: Array<{ id: number; code: string; name: string; flag_url: string | null }>;
       };
       complete_invited_registration: {
-        Args: { p_token: string; p_user_id: string; p_display_name: string; p_country_id: string };
-        Returns: unknown;
+        Args: { p_token: string; p_user_id: string; p_display_name: string; p_country_id: number };
+        Returns: undefined;
       };
       submit_vote_from_ranking: {
-        Args: { p_heat_id: string; p_vote_bucket: vote_bucket_enum };
-        Returns: unknown;
-      };
-      recalculate_heat_qualifiers: {
-        Args: { p_heat_id: string };
-        Returns: unknown;
+        Args: { p_heat_id: number };
+        Returns: number;
       };
       apply_dsq_for_missing_vote: {
-        Args: { p_edition_id: string; p_user_id: string; p_reason: string };
-        Returns: unknown;
+        Args: { p_edition_id: number; p_user_id: string; p_reason?: string };
+        Returns: undefined;
       };
       close_bookmaker_and_publish: {
-        Args: { p_edition_id: string };
-        Returns: unknown;
+        Args: { p_edition_id: number };
+        Returns: undefined;
+      };
+      publish_edition_results: {
+        Args: { p_edition_id: number };
+        Returns: undefined;
+      };
+      get_published_odds: {
+        Args: { p_edition_id: number };
+        Returns: Plain<published_odds>[];
+      };
+      run_stat_query: {
+        Args: { p_slug: string };
+        Returns: Json;
+      };
+      admin_reset_user_password: {
+        Args: { p_user_id: string };
+        Returns: Array<{ email: string; password: string }>;
       };
     };
     Enums: {
-      user_role_enum: user_role_enum;
+      system_role_enum: system_role_enum;
       edition_status_enum: edition_status_enum;
       qualifiers_rule_enum: qualifiers_rule_enum;
       selection_type_enum: selection_type_enum;
@@ -397,6 +415,7 @@ export interface Database {
       song_role_enum: song_role_enum;
       ranking_scope_enum: ranking_scope_enum;
       vote_bucket_enum: vote_bucket_enum;
+      dsq_stage_enum: dsq_stage_enum;
       ticket_kind_enum: ticket_kind_enum;
       ticket_status_enum: ticket_status_enum;
       notification_status_enum: notification_status_enum;

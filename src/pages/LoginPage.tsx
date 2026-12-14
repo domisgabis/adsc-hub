@@ -5,7 +5,7 @@ import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 
 export function LoginPage() {
   const { signIn } = useAuthAndProfile();
-  const [identifier, setIdentifier] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -14,13 +14,13 @@ export function LoginPage() {
     e.preventDefault();
     setError(null);
 
-    if (!identifier.trim() || !password) {
-      setError('Podaj adres e-mail / login oraz hasło.');
+    if (!email.trim() || !password) {
+      setError('Podaj adres e-mail oraz hasło.');
       return;
     }
 
     setSubmitting(true);
-    const res = await signIn(identifier, password);
+    const res = await signIn(email, password);
     setSubmitting(false);
 
     if (res.error) {
@@ -44,7 +44,7 @@ export function LoginPage() {
         </div>
 
         <p className="text-xs sm:text-sm text-slate-400">
-          Dostęp do platformy jest możliwy wyłącznie po zalogowaniu na konto uczestnika.
+          Dostęp do platformy jest możliwy wyłącznie po zalogowaniu. Nowe konta zakłada się przez link zaproszenia od administratora.
         </p>
 
         {!isSupabaseConfigured && (
@@ -67,9 +67,9 @@ export function LoginPage() {
               type="email"
               required
               autoComplete="email"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="kraj@domena.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="ty@example.com"
               className="w-full rounded-xl border border-white/15 bg-slate-950/75 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
             />
           </div>

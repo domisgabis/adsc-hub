@@ -1,223 +1,366 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Copy, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, Copy, ExternalLink, KeyRound, Search, ShieldBan, UserPlus, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
-import type { countries, entries, entry_songs, invites, profiles, UserRole } from '../types/database';
+import { useNow } from '../hooks/useNow';
+import { banScopeLabel, buildEntryViews, loadEditionsMap, type EntryView } from '../lib/data';
+import { editionName, formatDateTime, ROLE_LABELS, roleLabel } from '../lib/format';
+import { buttonClass, inputClass, selectClass } from '../lib/styles';
+import { Card, Flag, FeedbackNotice, Loading, Modal, type Feedback } from '../components/ui';
+import { EntryHistory } from '../components/EntryHistory';
+import { SYSTEM_ROLE_VALUES, type countries, type editions, type invites, type profiles, type UserRole } from '../types/database';
 
-type ProfileRow = profiles & { country?: countries | null };
+type ProfileRow = profiles & { country: countries | null };
+
+const appLink = () => `${window.location.origin}${window.location.pathname}`;
+const inviteLink = (token: string) => `${appLink()}#/register?token=${token}`;
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Sortowanie: alfabetycznie po kraju, użytkownicy bez kraju na końcu. */
+function byCountry(a: ProfileRow, b: ProfileRow): number {
+  if (!a.country !== !b.country) return a.country ? -1 : 1;
+  return (a.country?.name ?? '').localeCompare(b.country?.name ?? '', 'pl')
+    || (a.display_name ?? '').localeCompare(b.display_name ?? '', 'pl');
+}
 
 export function UsersManagementPage() {
-  const { profile } = useAuthAndProfile();
-  const [profiles, setProfiles] = useState<ProfileRow[]>([]);
-  const [invites, setInvites] = useState<invites[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
+  const now = useNow(60000);
+  const [profileRows, setProfileRows] = useState<ProfileRow[] | null>(null);
+  const [inviteRows, setInviteRows] = useState<invites[]>([]);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [query, setQuery] = useState('');
+  const [inviteRole, setInviteRole] = useState<UserRole | ''>('');
+  const [inviteDays, setInviteDays] = useState(7);
 
   useEffect(() => {
-    if (profile?.role !== 'admin') return;
     void (async () => {
       const [profileResult, countryResult, inviteResult] = await Promise.all([
         supabase.from('profiles').select('*').order('display_name'),
-        supabase.from('countries').select('*').order('name'),
-        supabase.from('invites').select('*').order('created_at', { ascending: false }),
+        supabase.from('countries').select('*'),
+        supabase.from('invites').select('*').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }),
       ]);
-      if (profileResult.error) setMessage(profileResult.error.message);
-      if (countryResult.error) setMessage(countryResult.error.message);
-      if (inviteResult.error) setMessage(inviteResult.error.message);
-      const countryRows = (countryResult.data ?? []) as unknown as countries[];
-      setProfiles(((profileResult.data ?? []) as unknown as profiles[]).map((item) => ({
-        ...item,
-        country: countryRows.find((country) => country.id === item.country_id) ?? null,
-      })));
-      setInvites((inviteResult.data ?? []) as unknown as invites[]);
+      const error = profileResult.error ?? countryResult.error ?? inviteResult.error;
+      if (error) setFeedback({ tone: 'danger', text: error.message });
+      const countryMap = new Map((countryResult.data ?? []).map((country) => [country.id, country]));
+      setProfileRows((profileResult.data ?? []).map((item) => ({ ...item, country: item.country_id ? countryMap.get(item.country_id) ?? null : null })));
+      setInviteRows(inviteResult.data ?? []);
     })();
-  }, [profile?.role]);
+  }, []);
 
   async function createInvite() {
-    setMessage(null);
-    const bytes = crypto.getRandomValues(new Uint8Array(24));
-    const token = crypto.randomUUID().replace(/-/g, '');
-const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-
-const { data, error } = await supabase
-  .from('invites')
-  .insert({
-    token,
-    role: null,
-    created_by: profile?.id,
-    expires_at: expiresAt,
-  })
-  .select('id, token, expires_at')
-  .single();
-    if (error) {
-      setMessage(error.message);
-      return;
-    }
-    setInvites((items) => [data as unknown as invites, ...items]);
-    const link = `${window.location.origin}${window.location.pathname}#/register?token=${token}`;
-    try {
-      await navigator.clipboard.writeText(link);
-      setMessage('Zaproszenie utworzone i skopiowane do schowka.');
-    } catch {
-      setMessage(`Zaproszenie utworzone: ${link}`);
-    }
+    setFeedback(null);
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const { data, error } = await supabase.from('invites').insert({
+      token,
+      role: inviteRole || null,
+      expires_at: new Date(Date.now() + inviteDays * 86400000).toISOString(),
+    }).select('*').single();
+    if (error || !data) return setFeedback({ tone: 'danger', text: error?.message ?? 'Nie utworzono zaproszenia.' });
+    setInviteRows((items) => [data, ...items]);
+    const link = inviteLink(token);
+    setFeedback(await copy(link)
+      ? { tone: 'success', text: `Zaproszenie${inviteRole ? ` (rola: ${ROLE_LABELS[inviteRole]})` : ''} utworzone — link skopiowany do schowka.` }
+      : { tone: 'info', text: `Zaproszenie utworzone: ${link}` });
   }
 
-  if (profile?.role !== 'admin') {
-    return <div className="adsc-card rounded-2xl p-8 text-center text-sm text-slate-300">Brak dostępu.</div>;
+  async function revokeInvite(invite: invites) {
+    if (!window.confirm('Unieważnić to zaproszenie? Link przestanie działać.')) return;
+    const { error } = await supabase.from('invites').delete().eq('id', invite.id);
+    if (error) setFeedback({ tone: 'danger', text: error.message });
+    else setInviteRows((items) => items.filter((item) => item.id !== invite.id));
   }
+
+  if (!profileRows) return <Loading label="Wczytywanie użytkowników..." />;
+
+  // Wykorzystane zaproszenia są usuwane z bazy — pokazujemy tylko ważne.
+  const shownInvites = inviteRows.filter((invite) => new Date(invite.expires_at).getTime() > now);
+  const term = query.trim().toLowerCase();
+  const shownProfiles = profileRows.filter((item) => !term
+    || (item.display_name ?? '').toLowerCase().includes(term)
+    || (item.country?.name ?? '').toLowerCase().includes(term)).sort(byCountry);
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex items-center gap-2 text-2xl font-extrabold text-white"><Users className="h-6 w-6 text-cyan-400" /> Użytkownicy</h1>
-        <button type="button" onClick={() => void createInvite()}
-          className="inline-flex items-center gap-2 rounded-xl border border-fuchsia-400/35 bg-fuchsia-500/15 px-4 py-2.5 text-sm font-bold text-fuchsia-100">
-          <UserPlus className="h-4 w-4" /> Zaproś nowego uczestnika
-        </button>
-      </div>
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold text-white"><Users className="h-6 w-6 text-cyan-400" /> Użytkownicy</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as UserRole | '')} className={selectClass} aria-label="Rola z zaproszenia">
+              <option value="">Uczestnik</option>
+              {SYSTEM_ROLE_VALUES.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+            </select>
+            <select value={inviteDays} onChange={(event) => setInviteDays(Number(event.target.value))} className={selectClass} aria-label="Ważność zaproszenia">
+              {[1, 3, 7, 14, 30].map((days) => <option key={days} value={days}>ważne {days} dni</option>)}
+            </select>
+            <button type="button" onClick={() => void createInvite()} className={buttonClass.accent}>
+              <UserPlus className="h-4 w-4" /> Zaproś nowego uczestnika
+            </button>
+          </div>
+        </div>
+        <FeedbackNotice feedback={feedback} />
+      </Card>
 
-      <section className="adsc-card overflow-hidden rounded-2xl">
-        <div className="border-b border-white/10 px-4 py-3 font-bold text-white">Zaproszenia</div>
+      <Card className="space-y-2">
+        <h2 className="font-bold text-white">Aktywne zaproszenia</h2>
         <div className="divide-y divide-white/5">
-          {invites.map((invite) => {
-            const link = `${window.location.origin}${window.location.pathname}#/register?token=${invite.token}`;
-            const active = !invite.used_at && (!invite.expires_at || new Date(invite.expires_at).getTime() > Date.now());
-            return (
-              <div key={invite.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <div className={`text-xs font-bold ${active ? 'text-emerald-300' : 'text-slate-400'}`}>{active ? 'Aktywne' : invite.used_at ? 'Wykorzystane' : 'Wygasłe'}</div>
-                  <div className="mt-1 max-w-[620px] truncate text-xs text-slate-400">{link}</div>
+          {shownInvites.map((invite) => (
+            <div key={invite.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-emerald-300">
+                  {roleLabel(invite.role)} <span className="font-normal text-slate-500">• ważne do {formatDateTime(invite.expires_at)}</span>
                 </div>
-                <button type="button" onClick={() => void navigator.clipboard.writeText(link)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1.5 text-xs text-slate-200">
-                  <Copy className="h-3.5 w-3.5" /> Kopiuj
-                </button>
+                <div className="mt-1 max-w-[560px] truncate font-mono text-[11px] text-slate-500">{inviteLink(invite.token)}</div>
               </div>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => void copy(inviteLink(invite.token)).then((ok) => setFeedback(ok ? { tone: 'success', text: 'Link skopiowany.' } : { tone: 'warning', text: 'Nie udało się skopiować linku.' }))}
+                  className={buttonClass.ghost}><Copy className="h-3.5 w-3.5" /> Kopiuj</button>
+                <button type="button" onClick={() => void revokeInvite(invite)} className={buttonClass.danger}>Unieważnij</button>
+              </div>
+            </div>
+          ))}
+          {!shownInvites.length && <p className="py-3 text-sm text-slate-400">Brak aktywnych zaproszeń.</p>}
+        </div>
+      </Card>
+
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-bold text-white">Uczestnicy <span className="font-normal text-slate-500">({shownProfiles.length})</span></h2>
+          <div className="relative w-full max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Szukaj po nicku lub kraju" className={`w-full pl-9 ${inputClass}`} />
+          </div>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {shownProfiles.map((item) => {
+            const ban = banScopeLabel(item, editionName);
+            return (
+              <Link key={item.id} to={`/management/users/${item.id}`}
+                className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 transition hover:border-cyan-400/40 hover:bg-white/10">
+                <Flag country={item.country} className="h-8 w-11" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-bold text-white">{item.country?.name ?? 'Brak kraju'}</div>
+                  <div className="truncate text-xs text-slate-400">{item.display_name || 'bez nicku'}</div>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  {item.role && <span className="rounded-full border border-fuchsia-400/30 bg-fuchsia-500/10 px-2 py-0.5 text-[10px] font-bold text-fuchsia-200">{roleLabel(item.role)}</span>}
+                  {ban && <span className="rounded-full border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-200">ban {ban}</span>}
+                </div>
+              </Link>
             );
           })}
-          {!invites.length && <p className="px-4 py-5 text-sm text-slate-400">Brak zaproszeń.</p>}
         </div>
-      </section>
-
-      <section className="adsc-card overflow-x-auto rounded-2xl">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-white/10 text-xs uppercase text-slate-400">
-            <tr><th className="px-4 py-3">Nick</th><th className="px-4 py-3">Kraj</th><th className="px-4 py-3">Rola</th><th className="px-4 py-3">Ban</th></tr>
-          </thead>
-          <tbody className="divide-y divide-white/5">
-            {profiles.map((item) => (
-              <tr key={item.id}>
-                <td className="px-4 py-3"><Link to={`/management/users/${item.id}`} className="font-bold text-cyan-200 hover:text-cyan-100">{item.display_name || item.id}</Link></td>
-                <td className="px-4 py-3">{item.country?.flag_url && <img src={item.country.flag_url} alt="" className="mr-2 inline h-4 w-6 rounded object-cover" />}{item.country?.name ?? 'Brak'}</td>
-                <td className="px-4 py-3 text-slate-300">{item.role ?? 'Uczestnik'}</td>
-                <td className="px-4 py-3 text-slate-300">{item.banned_until_edition_number ? `Do #${item.banned_until_edition_number}` : 'Brak'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-      {message && <div className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 p-3 text-xs text-cyan-100">{message}</div>}
+        {!shownProfiles.length && <p className="text-sm text-slate-400">Brak użytkowników.</p>}
+      </Card>
     </div>
   );
 }
 
 export function UserDetailPage() {
   const { userId } = useParams();
-  const { profile } = useAuthAndProfile();
+  const { profile: me } = useAuthAndProfile();
   const [userProfile, setUserProfile] = useState<profiles | null>(null);
-  const [country, setCountry] = useState<countries | null>(null);
-  const [countries, setCountries] = useState<countries[]>([]);
-  const [entries, setEntries] = useState<Array<entries & { songs: entry_songs[] }>>([]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [countryList, setCountryList] = useState<countries[]>([]);
+  const [takenCountries, setTakenCountries] = useState<Set<number>>(new Set());
+  const [entryList, setEntryList] = useState<EntryView[]>([]);
+  const [editionMap, setEditionMap] = useState<Map<number, editions>>(new Map());
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [draft, setDraft] = useState({ display_name: '', banned_until: '', ban_reason: '', ban_permanent: false });
+  const [credentials, setCredentials] = useState<{ email: string; password: string } | null>(null);
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
-    if (profile?.role !== 'admin' || !userId) return;
+    if (!userId) return;
     void (async () => {
-      const [{ data: profileData }, { data: countryData }, { data: entryData }, { data: countryRows }] = await Promise.all([
+      const [{ data: profileData }, { data: entryData }, { data: countryRows }, { data: takenRows }] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
-        supabase.from('profiles').select('country_id').eq('id', userId).maybeSingle(),
         supabase.from('entries').select('*').eq('user_id', userId),
         supabase.from('countries').select('*').order('name'),
+        supabase.from('profiles').select('country_id').neq('id', userId),
       ]);
-      setUserProfile((profileData as unknown as profiles) ?? null);
-      setCountries((countryRows ?? []) as unknown as countries[]);
-      const fixedCountryId = (countryData as unknown as { country_id: string | null } | null)?.country_id;
-      setCountry(((countryRows ?? []) as unknown as countries[]).find((item) => item.id === fixedCountryId) ?? null);
-      const entryRows = (entryData ?? []) as unknown as entries[];
-      if (entryRows.length) {
-        const ids = entryRows.map((entry) => entry.id);
-        const { data: songRows } = await supabase.from('entry_songs').select('*').in('entry_id', ids);
-        setEntries(entryRows.map((entry) => ({
-          ...entry,
-          songs: ((songRows ?? []) as unknown as entry_songs[]).filter((song) => song.entry_id === entry.id),
-        })));
-      } else setEntries([]);
+      setUserProfile(profileData ?? null);
+      if (profileData) {
+        setDraft({
+          display_name: profileData.display_name ?? '',
+          banned_until: profileData.banned_until_edition_number?.toString() ?? '',
+          ban_reason: profileData.ban_reason ?? '',
+          ban_permanent: profileData.ban_permanent,
+        });
+      }
+      setCountryList(countryRows ?? []);
+      setTakenCountries(new Set((takenRows ?? []).map((row) => row.country_id).filter((id): id is number => id != null)));
+      const views = await buildEntryViews(entryData ?? []);
+      const map = await loadEditionsMap(views.map((entry) => entry.edition_id));
+      setEditionMap(map);
+      setEntryList(views.sort((a, b) => (map.get(b.edition_id)?.edition_number ?? 0) - (map.get(a.edition_id)?.edition_number ?? 0)));
     })();
-  }, [profile?.role, userId]);
+  }, [userId]);
 
-  async function update(patch: Partial<profiles>) {
+  async function update(patch: Partial<profiles>, success: string) {
     if (!userProfile) return;
-    setMessage(null);
+    setFeedback(null);
     const { error } = await supabase.from('profiles').update(patch).eq('id', userProfile.id);
-    if (error) setMessage(error.message);
+    if (error) setFeedback({ tone: 'danger', text: error.message });
     else {
       setUserProfile({ ...userProfile, ...patch });
-      if (patch.country_id !== undefined) setCountry(countries.find((item) => item.id === patch.country_id) ?? null);
-      setMessage('Profil zaktualizowany.');
+      setFeedback({ tone: 'success', text: success });
     }
   }
 
-  if (profile?.role !== 'admin') return <div className="adsc-card rounded-2xl p-8 text-center text-sm text-slate-300">Brak dostępu.</div>;
-  if (!userProfile) return <div className="adsc-card rounded-2xl p-6 text-sm text-slate-400">Wczytywanie użytkownika...</div>;
+  async function resetCredentials() {
+    if (!userProfile) return;
+    if (!window.confirm(`Wygenerować nowe hasło dla ${userProfile.display_name || 'tego użytkownika'}? Dotychczasowe hasło przestanie działać, a użytkownik zostanie wylogowany ze wszystkich urządzeń.`)) return;
+    setFeedback(null);
+    setResetting(true);
+    const { data, error } = await supabase.rpc('admin_reset_user_password', { p_user_id: userProfile.id });
+    setResetting(false);
+    const row = Array.isArray(data) ? data[0] : null;
+    if (error || !row) return setFeedback({ tone: 'danger', text: error?.message ?? 'Nie udało się zresetować danych logowania.' });
+    setCredentials(row);
+  }
+
+  if (!userProfile) return <Loading label="Wczytywanie użytkownika..." />;
+  const country = countryList.find((item) => item.id === userProfile.country_id) ?? null;
+  const isSelf = me?.id === userProfile.id;
+  const hasBan = userProfile.ban_permanent || userProfile.banned_until_edition_number != null;
+  const banDirty = draft.ban_permanent !== userProfile.ban_permanent
+    || draft.banned_until !== (userProfile.banned_until_edition_number?.toString() ?? '')
+    || draft.ban_reason.trim() !== (userProfile.ban_reason ?? '');
+  const credentialsText = credentials ? [
+    'ADSC Hub — nowe dane logowania',
+    `Strona: ${appLink()}`,
+    `Login (e-mail): ${credentials.email}`,
+    `Hasło: ${credentials.password}`,
+    'Po zalogowaniu możesz zmienić hasło w zakładce Profil.',
+  ].join('\n') : '';
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-extrabold text-white">{userProfile.display_name || 'Użytkownik'}</h1>
-      <section className="adsc-card grid gap-4 rounded-2xl p-5 md:grid-cols-2">
-        <label className="text-xs text-slate-400">Nick
-          <input value={userProfile.display_name ?? ''} onChange={(event) => setUserProfile({ ...userProfile, display_name: event.target.value })}
-            onBlur={() => void update({ display_name: userProfile.display_name })}
-            className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white" />
-        </label>
-        <label className="text-xs text-slate-400">Kraj
-          <select value={userProfile.country_id ?? ''} onChange={(event) => void update({ country_id: event.target.value || null })}
-            className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white">
-            <option value="">Brak kraju</option>
-            {countries.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
-        <label className="text-xs text-slate-400">Rola systemowa
-          <select value={userProfile.role ?? ''} onChange={(event) => void update({ role: (event.target.value as UserRole) || null })}
-            className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white">
-            <option value="">Uczestnik</option><option value="moderator">moderator</option><option value="technician">technician</option><option value="deputy_admin">deputy_admin</option><option value="admin">admin</option>
-          </select>
-        </label>
-        <label className="text-xs text-slate-400">Ban do edycji
-          <input type="number" value={userProfile.banned_until_edition_number ?? ''} onChange={(event) => setUserProfile({ ...userProfile, banned_until_edition_number: event.target.value ? Number(event.target.value) : null })}
-            onBlur={() => void update({ banned_until_edition_number: userProfile.banned_until_edition_number })}
-            className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white" />
-        </label>
-        <label className="text-xs text-slate-400 md:col-span-2">Powód bana
-          <input value={userProfile.ban_reason ?? ''} onChange={(event) => setUserProfile({ ...userProfile, ban_reason: event.target.value })}
-            onBlur={() => void update({ ban_reason: userProfile.ban_reason })}
-            className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white" />
-        </label>
-      </section>
-      {country && <div className="text-sm text-slate-300">{country.flag_url && <img src={country.flag_url} alt="" className="mr-2 inline h-5 w-8 rounded object-cover" />}{country.name}</div>}
-      <section className="adsc-card rounded-2xl p-5">
-        <h2 className="font-bold text-white">Zgłoszenia i historia</h2>
-        <div className="mt-3 space-y-2">
-          {entries.map((entry) => (
-            <div key={entry.id} className="rounded-xl border border-white/10 bg-white/5 p-3">
-              <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="text-white">Edycja {entry.edition_id}</span><span className={entry.is_dsq ? 'text-rose-300' : 'text-slate-300'}>{entry.is_dsq ? 'DSQ' : entry.status}</span></div>
-              {entry.songs.map((song) => <div key={song.id} className="mt-1 text-xs text-slate-400">{song.title}</div>)}
-            </div>
-          ))}
-          {!entries.length && <p className="text-sm text-slate-400">Brak zgłoszeń.</p>}
+      <Link to="/management/users" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Lista użytkowników</Link>
+      <div className="flex items-center gap-3">
+        <Flag country={country} className="h-10 w-14" />
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-extrabold text-white">{userProfile.display_name || 'Użytkownik'}</h1>
+          <p className="text-sm text-slate-400">{country?.name ?? 'Brak kraju'} • {roleLabel(userProfile.role)}</p>
         </div>
-      </section>
-      {message && <div className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 p-3 text-xs text-cyan-100">{message}</div>}
+        <div className="flex flex-wrap gap-2">
+          <Link to={`/users/${userProfile.id}`} className={buttonClass.ghost}><ExternalLink className="h-3.5 w-3.5" /> Profil publiczny</Link>
+          <button type="button" disabled={resetting} onClick={() => void resetCredentials()} className={buttonClass.accent}>
+            <KeyRound className="h-3.5 w-3.5" /> {resetting ? 'Resetowanie...' : 'Resetuj dane logowania'}
+          </button>
+        </div>
+      </div>
+      <FeedbackNotice feedback={feedback} />
+
+      {credentials && (
+        <Modal title="Nowe dane logowania" onClose={() => setCredentials(null)}>
+          <p className="text-sm text-slate-300">Hasło jest widoczne tylko teraz — skopiuj wiadomość i wyślij ją uczestnikowi.</p>
+          <textarea readOnly value={credentialsText} rows={6} onFocus={(event) => event.currentTarget.select()}
+            className={`w-full resize-none font-mono text-xs ${inputClass}`} />
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className={buttonClass.ghost}
+              onClick={() => void copy(credentials.password).then((ok) => setFeedback(ok ? { tone: 'success', text: 'Hasło skopiowane.' } : { tone: 'warning', text: 'Nie udało się skopiować.' }))}>
+              <Copy className="h-3.5 w-3.5" /> Tylko hasło
+            </button>
+            <button type="button" className={buttonClass.primary}
+              onClick={() => void copy(credentialsText).then((ok) => setFeedback(ok ? { tone: 'success', text: 'Dane logowania skopiowane do schowka.' } : { tone: 'warning', text: 'Nie udało się skopiować — zaznacz tekst ręcznie.' }))}>
+              <Copy className="h-4 w-4" /> Kopiuj wiadomość
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      <Card className="grid gap-4 md:grid-cols-2">
+        <label className="text-xs text-slate-400">Nick
+          <div className="mt-1 flex gap-2">
+            <input value={draft.display_name} onChange={(event) => setDraft({ ...draft, display_name: event.target.value })} className={`flex-1 ${inputClass}`} />
+            <button type="button" disabled={draft.display_name.trim() === (userProfile.display_name ?? '')} onClick={() => void update({ display_name: draft.display_name.trim() }, 'Nick zapisany.')} className={buttonClass.secondary}>Zapisz</button>
+          </div>
+        </label>
+        <label className="text-xs text-slate-400">Rola systemowa (jedna na użytkownika)
+          <select value={userProfile.role ?? ''} disabled={isSelf}
+            onChange={(event) => {
+              const role = (event.target.value || null) as UserRole | null;
+              if (window.confirm(`Zmienić rolę na: ${roleLabel(role)}?`)) void update({ role }, 'Rola zaktualizowana.');
+            }}
+            className={`mt-1 w-full ${selectClass}`}>
+            <option value="">Uczestnik</option>
+            {SYSTEM_ROLE_VALUES.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+          </select>
+          {isSelf && <span className="mt-1 block text-[11px] text-slate-500">Nie możesz zmienić własnej roli.</span>}
+        </label>
+        <label className="text-xs text-slate-400">Stały kraj (zmiana tylko w wyjątkowych sytuacjach)
+          <select value={userProfile.country_id ?? ''}
+            onChange={(event) => {
+              const next = event.target.value ? Number(event.target.value) : null;
+              if (window.confirm('Kraj uczestnika jest przypisany na stałe. Na pewno zmienić?')) void update({ country_id: next }, 'Kraj zmieniony.');
+            }}
+            className={`mt-1 w-full ${selectClass}`}>
+            <option value="">— brak —</option>
+            {countryList.map((item) => (
+              <option key={item.id} value={item.id} disabled={takenCountries.has(item.id)}>{item.name}{takenCountries.has(item.id) ? ' (zajęty)' : ''}</option>
+            ))}
+          </select>
+        </label>
+      </Card>
+
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 font-bold text-white"><ShieldBan className="h-5 w-5 text-rose-300" /> Ban</h2>
+          <span className={`text-xs font-bold ${hasBan ? 'text-rose-300' : 'text-slate-500'}`}>
+            {hasBan ? `Aktywny: ${banScopeLabel(userProfile, editionName)}` : 'Brak bana'}
+          </span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[220px_1fr]">
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-sm text-rose-100">
+              <input type="checkbox" checked={draft.ban_permanent} onChange={(event) => setDraft({ ...draft, ban_permanent: event.target.checked })} />
+              Ban bezterminowy
+            </label>
+            <label className="block text-xs text-slate-400">Ban do edycji nr (włącznie)
+              <input type="number" min="1" value={draft.banned_until} disabled={draft.ban_permanent}
+                onChange={(event) => setDraft({ ...draft, banned_until: event.target.value })} className={`mt-1 w-full ${inputClass}`} />
+            </label>
+          </div>
+          <label className="text-xs text-slate-400">Powód bana
+            <textarea value={draft.ban_reason} rows={4} onChange={(event) => setDraft({ ...draft, ban_reason: event.target.value })} className={`mt-1 w-full resize-y ${inputClass}`} />
+          </label>
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          {hasBan && (
+            <button type="button" className={buttonClass.danger}
+              onClick={() => {
+                if (!window.confirm('Zdjąć ban z użytkownika?')) return;
+                setDraft({ ...draft, banned_until: '', ban_reason: '', ban_permanent: false });
+                void update({ banned_until_edition_number: null, ban_reason: null, ban_permanent: false }, 'Ban zdjęty.');
+              }}>Zdejmij ban</button>
+          )}
+          <button type="button" disabled={!banDirty} className={buttonClass.secondary}
+            onClick={() => {
+              if (draft.ban_permanent && !userProfile.ban_permanent && !window.confirm('Nałożyć ban bezterminowy? Użytkownik nie będzie mógł zgłaszać piosenek ani głosować do czasu zdjęcia bana.')) return;
+              void update({
+                ban_permanent: draft.ban_permanent,
+                banned_until_edition_number: draft.ban_permanent || !draft.banned_until ? null : Number(draft.banned_until),
+                ban_reason: draft.ban_reason.trim() || null,
+              }, 'Ban zapisany.');
+            }}>Zapisz ban</button>
+        </div>
+      </Card>
+
+      <Card>
+        <h2 className="font-bold text-white">Zgłoszenia i historia</h2>
+        <div className="mt-3">
+          <EntryHistory entries={entryList} editionMap={editionMap} manageLinks />
+        </div>
+      </Card>
     </div>
   );
 }
