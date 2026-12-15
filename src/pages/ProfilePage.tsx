@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Ban, Bell, BellOff, LogOut, Mail, Shield, Ticket } from 'lucide-react';
+import { Ban, Bell, BellOff, Flag as FlagIcon, LogOut, Mail, Shield, Ticket } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { banScopeLabel, buildEntryViews, loadCurrentEdition, loadEditionsMap, type EntryView } from '../lib/data';
@@ -8,7 +8,7 @@ import { editionName, formatDateTime, roleLabel, TICKET_KIND_LABELS, TICKET_STAT
 import { buttonClass, inputClass } from '../lib/styles';
 import { Card, Flag, FeedbackNotice, Notice, type Feedback } from '../components/ui';
 import { EntryHistory } from '../components/EntryHistory';
-import type { editions, support_tickets, ticket_kind_enum } from '../types/database';
+import type { editions, support_tickets } from '../types/database';
 
 export function ProfilePage() {
   const { user, profile, country, refreshProfile, signOut } = useAuthAndProfile();
@@ -21,10 +21,6 @@ export function ProfilePage() {
   const [editionMap, setEditionMap] = useState<Map<number, editions>>(new Map());
   const [currentNumber, setCurrentNumber] = useState<number | null>(null);
   const [tickets, setTickets] = useState<support_tickets[]>([]);
-  const [ticketKind, setTicketKind] = useState<ticket_kind_enum>('bug');
-  const [ticketTitle, setTicketTitle] = useState('');
-  const [ticketDescription, setTicketDescription] = useState('');
-  const [ticketFeedback, setTicketFeedback] = useState<Feedback>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -81,22 +77,6 @@ export function ProfilePage() {
     setFeedback({ tone: 'success', text: emailChanged ? 'Zapisano. Potwierdź zmianę adresu e-mail linkiem wysłanym na nową skrzynkę.' : 'Dane profilu zapisane.' });
   }
 
-  async function submitTicket(event: React.FormEvent) {
-    event.preventDefault();
-    if (!ticketTitle.trim() || !ticketDescription.trim()) return setTicketFeedback({ tone: 'warning', text: 'Wypełnij tytuł i opis zgłoszenia.' });
-    const { data, error } = await supabase.from('support_tickets').insert({
-      user_id: user!.id,
-      kind: ticketKind,
-      title: ticketTitle.trim(),
-      description: ticketDescription.trim(),
-      status: 'open',
-    }).select('*').single();
-    if (error || !data) return setTicketFeedback({ tone: 'danger', text: `Błąd: ${error?.message ?? 'brak danych'}` });
-    setTickets((items) => [data, ...items]);
-    setTicketTitle('');
-    setTicketDescription('');
-    setTicketFeedback({ tone: 'success', text: 'Zgłoszenie przesłane do zespołu technicznego.' });
-  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -164,33 +144,24 @@ export function ProfilePage() {
       </Card>
 
       <Card className="space-y-3">
-        <h2 className="flex items-center gap-2 font-bold text-white"><Ticket className="h-4 w-4 text-cyan-400" /> Zgłoś błąd lub pomysł</h2>
-        <form onSubmit={submitTicket} className="space-y-3">
-          <div className="flex gap-2" role="radiogroup" aria-label="Rodzaj zgłoszenia">
-            {(['bug', 'idea'] as const).map((kind) => (
-              <button key={kind} type="button" role="radio" aria-checked={ticketKind === kind} onClick={() => setTicketKind(kind)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${ticketKind === kind ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-100' : 'border-white/10 text-slate-300'}`}>
-                {TICKET_KIND_LABELS[kind]}
-              </button>
-            ))}
-          </div>
-          <input value={ticketTitle} onChange={(event) => setTicketTitle(event.target.value)} placeholder="Krótki tytuł" className={`w-full ${inputClass}`} />
-          <textarea value={ticketDescription} onChange={(event) => setTicketDescription(event.target.value)} rows={4} placeholder="Opisz problem lub pomysł"
-            className={`w-full resize-y ${inputClass}`} />
-          <FeedbackNotice feedback={ticketFeedback} />
-          <button type="submit" className={buttonClass.secondary}>Wyślij zgłoszenie</button>
-        </form>
-        {tickets.length > 0 && (
-          <div className="space-y-1.5 border-t border-white/10 pt-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Twoje zgłoszenia</h3>
+        <h2 className="flex items-center gap-2 font-bold text-white"><Ticket className="h-4 w-4 text-cyan-400" /> Moje zgłoszenia błędów i uwag</h2>
+        <p className="flex flex-wrap items-center gap-1 text-xs text-slate-400">
+          Błąd albo uwagę zgłosisz z dowolnej strony przyciskiem <FlagIcon className="h-3.5 w-3.5 text-amber-300" aria-label="flaga" /> w górnym pasku.
+          Anonimowe zgłoszenia nie pojawiają się na tej liście.
+        </p>
+        {tickets.length > 0 ? (
+          <div className="space-y-1.5">
             {tickets.map((ticket) => (
               <div key={ticket.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm">
-                <span className="truncate text-slate-200">{TICKET_KIND_LABELS[ticket.kind]}: {ticket.title}</span>
+                <span className="min-w-0 truncate text-slate-200">
+                  {ticket.kind ? `${TICKET_KIND_LABELS[ticket.kind]}: ` : ''}{ticket.title}
+                  {ticket.source_label && <span className="text-xs text-slate-500"> • {ticket.source_label}</span>}
+                </span>
                 <span className="shrink-0 text-xs text-slate-400">{TICKET_STATUS_LABELS[ticket.status]} • {formatDateTime(ticket.created_at, '')}</span>
               </div>
             ))}
           </div>
-        )}
+        ) : <p className="text-sm text-slate-500">Nie masz jeszcze żadnych zgłoszeń.</p>}
       </Card>
 
       <button type="button" onClick={() => void signOut()}

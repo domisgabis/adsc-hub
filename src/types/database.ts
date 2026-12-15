@@ -316,11 +316,18 @@ export interface vote_items {
 
 export interface support_tickets {
   id: number;
-  user_id: string;
-  kind: ticket_kind_enum;
+  /** NULL przy zgłoszeniu anonimowym. */
+  user_id: string | null;
+  /** NULL — zgłoszenie bez typu (np. z flagi na stronie artysty). */
+  kind: ticket_kind_enum | null;
   title: string;
   description: string;
   status: ticket_status_enum;
+  /** Skąd wysłano zgłoszenie, np. „Strona artysty: adamusic”. */
+  source_label: string | null;
+  /** Adres w aplikacji, np. /artists/12. */
+  source_path: string | null;
+  is_anonymous: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -492,6 +499,17 @@ export interface Database {
       };
       merge_artists: {
         Args: { p_source: number; p_target: number; p_keep_name_as_alias?: boolean };
+        Returns: undefined;
+      };
+      update_song_data: {
+        Args: {
+          p_song_id: number;
+          p_title: string;
+          p_youtube_url: string;
+          p_spotify_url: string | null;
+          p_recap_timestamp_sec: number | null;
+          p_artist_ids: number[];
+        };
         Returns: undefined;
       };
       admin_reset_user_password: {

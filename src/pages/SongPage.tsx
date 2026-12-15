@@ -14,6 +14,7 @@ import { editionName, errorMessage, youtubeId } from '../lib/format';
 import { computeHeatStandings, entriesForHeat, loadEditionResultsData, type HeatStandings, type MatrixColumn, type StandingRow } from '../lib/results';
 import { Card, Flag, Loading, Notice } from '../components/ui';
 import { ArtistLinks, EditionLink, ParticipantBadge, SongLink } from '../components/links';
+import { useReportSource } from '../hooks/useReportSource';
 import type { countries, editions, entry_songs, heats } from '../types/database';
 
 type StageResult = { standings: HeatStandings; row: StandingRow; published: boolean };
@@ -125,6 +126,9 @@ export function SongPage() {
   }, [id, isAdmin]);
 
   useLoad(load);
+  useReportSource(data
+    ? `Strona piosenki: ${data.song.title}${data.artists.length ? ` — ${data.artists.map((artist) => artist.name).join(', ')}` : ''}`
+    : null);
 
   if (error) return <Notice tone="warning">{error} <Link to="/database" className="underline">Archiwum</Link></Notice>;
   if (!data) return <Loading label="Wczytywanie piosenki..." />;

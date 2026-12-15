@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { BarChart3, ChevronDown, Library, ListMusic, Menu, Settings, X } from 'lucide-react';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { managementMenu } from '../lib/permissions';
+import { ReportButton } from './ReportButton';
 import { Flag } from './ui';
 
 export function Navbar() {
@@ -104,6 +105,7 @@ export function Navbar() {
 
         <div className="ml-auto flex items-center gap-2">
           <span className="hidden h-8 w-px bg-white/10 lg:block" aria-hidden="true" />
+          <ReportButton className="flex" onOpen={closeAll} />
           {profileLink('hidden sm:flex')}
           <button type="button" onClick={() => setMobileOpen((value) => !value)}
             className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-200 lg:hidden"

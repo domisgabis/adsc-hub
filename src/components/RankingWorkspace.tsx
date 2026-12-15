@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronsUp, ExternalLink, GripVertical, Shuffle } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronsUp, ExternalLink, GripVertical, ImageDown, Shuffle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { entryArtists, entryLabel, fetchEditionEntries, isBannedFor, type EntryView } from '../lib/data';
-import { BUCKET_LABELS, errorMessage, formatDateTime, secondsToTimestamp, youtubeAtTimestamp } from '../lib/format';
+import { BUCKET_LABELS, editionName, errorMessage, formatDateTime, secondsToTimestamp, youtubeAtTimestamp } from '../lib/format';
+import { downloadBlob, fileSlug, renderRankingPng } from '../lib/pngExport';
 import { buttonClass } from '../lib/styles';
 import { MAX_SORTER_ITEMS, PairSorter, type SorterItem } from './PairSorter';
 import { Card, Flag, FeedbackNotice, Loading, Notice, type Feedback } from './ui';
@@ -33,7 +34,7 @@ export function RankingWorkspace({ edition, scope, heat }: {
   scope: ranking_scope_enum;
   heat?: heats;
 }) {
-  const { user } = useAuthAndProfile();
+  const { user, profile } = useAuthAndProfile();
   const heatId = scope === 'edition' ? null : heat?.id ?? null;
   const [items, setItems] = useState<RankItem[] | null>(null);
   const [order, setOrder] = useState<number[]>([]);
@@ -44,6 +45,7 @@ export function RankingWorkspace({ edition, scope, heat }: {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const [sorterOpen, setSorterOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -148,6 +150,29 @@ export function RankingWorkspace({ edition, scope, heat }: {
 
   if (!items) return <Loading label="Wczytywanie rankingu..." />;
 
+  async function exportPng(rankingTitle: string) {
+    setExporting(true);
+    try {
+      const ranked = order.map((songId) => byId.get(songId)).filter((item): item is RankItem => Boolean(item));
+      const blob = await renderRankingPng({
+        title: rankingTitle,
+        subtitle: `${editionName(edition.edition_number)}${heat && scope !== 'edition' ? ` · ${heat.name}` : ''} · ${ranked.length} piosenek`,
+        author: profile?.display_name ?? null,
+        items: ranked.map((item) => ({
+          country: item.entry.country ?? null,
+          countryName: item.entry.country?.name ?? '?',
+          title: item.entry.song?.title ?? '?',
+          artists: entryArtists(item.entry),
+        })),
+      });
+      downloadBlob(blob, `${fileSlug('ranking', editionName(edition.edition_number), scope === 'edition' ? 'edycja' : heat?.name ?? scope)}.png`);
+    } catch (exportError) {
+      setFeedback({ tone: 'danger', text: `Nie udało się wyeksportować PNG: ${errorMessage(exportError)}` });
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const title = scope === 'edition' ? 'Ranking całej edycji' : scope === 'final' ? `Ranking — ${heat?.name ?? 'Finał'}` : `Ranking — ${heat?.name}`;
   const sorterItems: SorterItem[] = order.map((songId) => {
     const item = byId.get(songId)!;
@@ -177,6 +202,9 @@ export function RankingWorkspace({ edition, scope, heat }: {
               className="inline-flex items-center gap-2 rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs font-bold text-violet-100 disabled:opacity-45"
               title={order.length > MAX_SORTER_ITEMS ? `Sorter obsługuje do ${MAX_SORTER_ITEMS} pozycji` : undefined}>
               <Shuffle className="h-3.5 w-3.5" /> Sorter parowy
+            </button>
+            <button type="button" onClick={() => void exportPng(title)} disabled={exporting || !order.length} className={buttonClass.ghost} title="Pobierz ranking w obecnej kolejności jako obraz PNG">
+              <ImageDown className="h-3.5 w-3.5" /> {exporting ? 'Generowanie...' : 'PNG'}
             </button>
             <button type="button" onClick={() => void save()} disabled={saving || !dirty} className={buttonClass.secondary}>
               {saving ? 'Zapisywanie...' : dirty ? 'Zapisz ranking' : 'Zapisano'}

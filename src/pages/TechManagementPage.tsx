@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Wrench } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -69,9 +70,22 @@ function TicketsTab({ notify }: { notify: Notify }) {
       {visible.map((ticket) => (
         <details key={ticket.id} className="rounded-xl border border-white/10 bg-white/5 p-3">
           <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3">
-            <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${ticket.kind === 'bug' ? 'bg-rose-500/20 text-rose-200' : 'bg-cyan-500/20 text-cyan-200'}`}>{TICKET_KIND_LABELS[ticket.kind]}</span>
-            <span className="flex-1 text-sm font-semibold text-white">{ticket.title}</span>
-            <span className="text-xs text-slate-400"><ParticipantLink userId={ticket.user_id} countryId={null}>{authors.get(ticket.user_id)?.display_name ?? 'Uczestnik'}</ParticipantLink> • {formatDateTime(ticket.created_at, '')}</span>
+            <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${ticket.kind === 'bug' ? 'bg-rose-500/20 text-rose-200' : ticket.kind === 'idea' ? 'bg-cyan-500/20 text-cyan-200' : 'bg-amber-500/20 text-amber-200'}`}>{ticket.kind ? TICKET_KIND_LABELS[ticket.kind] : 'Uwaga'}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-white">{ticket.title}</span>
+              {ticket.source_label && (
+                <span className="block text-[11px] text-slate-400">
+                  Wysłano z: {ticket.source_path
+                    ? <Link to={ticket.source_path} onClick={(event) => event.stopPropagation()} className="text-cyan-300 hover:underline">{ticket.source_label}</Link>
+                    : ticket.source_label}
+                </span>
+              )}
+            </span>
+            <span className="text-xs text-slate-400">
+              {ticket.user_id
+                ? <ParticipantLink userId={ticket.user_id} countryId={null}>{authors.get(ticket.user_id)?.display_name ?? 'Uczestnik'}</ParticipantLink>
+                : <span className="italic text-slate-500">Anonim</span>} • {formatDateTime(ticket.created_at, '')}
+            </span>
             <select value={ticket.status} onClick={(event) => event.stopPropagation()} onChange={(event) => void updateStatus(ticket.id, event.target.value as ticket_status_enum)}
               className={`${selectClass} py-1 text-xs`} aria-label="Status">
               {Object.entries(TICKET_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

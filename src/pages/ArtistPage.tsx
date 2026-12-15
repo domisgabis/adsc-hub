@@ -9,6 +9,7 @@ import { editionName, errorMessage, SONG_ROLE_LABELS } from '../lib/format';
 import { Card, Flag, Loading, Notice } from '../components/ui';
 import { EditionLink, ParticipantBadge, SongCredit } from '../components/links';
 import { ArtistAvatar } from '../components/ArtistAvatar';
+import { useReportSource } from '../hooks/useReportSource';
 import type { artist_aliases, artists, countries, editions } from '../types/database';
 
 type Appearance = ArtistAppearance & {
@@ -79,6 +80,7 @@ export function ArtistPage() {
   }, [id]);
 
   useLoad(load);
+  useReportSource(data ? `Strona artysty: ${data.artist.canonical_name}` : null);
 
   if (error) return <Notice tone="warning">{error} <Link to="/database" className="underline">Archiwum</Link></Notice>;
   if (!data) return <Loading label="Wczytywanie artysty..." />;

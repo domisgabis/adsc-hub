@@ -20,7 +20,7 @@ const ParticipantPage = lazy(() => import('./pages/ParticipantPage').then((m) =>
 const UsersManagementPage = lazy(() => import('./pages/UsersManagementPage').then((m) => ({ default: m.UsersManagementPage })));
 const UserDetailPage = lazy(() => import('./pages/UsersManagementPage').then((m) => ({ default: m.UserDetailPage })));
 const EditionsManagementPage = lazy(() => import('./pages/EditionsManagementPage').then((m) => ({ default: m.EditionsManagementPage })));
-const ModerationPage = lazy(() => import('./pages/ModerationPage').then((m) => ({ default: m.ModerationPage })));
+const DatabaseEditorPage = lazy(() => import('./pages/DatabaseEditorPage').then((m) => ({ default: m.DatabaseEditorPage })));
 const TechManagementPage = lazy(() => import('./pages/TechManagementPage').then((m) => ({ default: m.TechManagementPage })));
 
 function FullScreenMessage({ children }: { children: ReactNode }) {
@@ -63,7 +63,8 @@ function AppGate() {
           <Route path="/management/submissions" element={<RequireRole allow={can.manageEditions}><EditionsManagementPage /></RequireRole>} />
           <Route path="/management/editions" element={<Navigate to="/management/submissions" replace />} />
           <Route path="/management/votes" element={<Navigate to="/management/submissions" replace />} />
-          <Route path="/management/moderation" element={<RequireRole allow={can.moderateDatabase}><ModerationPage /></RequireRole>} />
+          <Route path="/management/database" element={<RequireRole allow={can.moderateDatabase}><DatabaseEditorPage /></RequireRole>} />
+          <Route path="/management/moderation" element={<Navigate to="/management/database" replace />} />
           <Route path="/management/technical" element={<RequireRole allow={can.technical}><TechManagementPage /></RequireRole>} />
           <Route path="/management/show" element={<Navigate to="/management/submissions" replace />} />
           <Route path="/management/deputy" element={<Navigate to="/management/submissions" replace />} />

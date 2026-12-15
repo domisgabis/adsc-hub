@@ -11,6 +11,7 @@ import { buttonClass } from '../lib/styles';
 import { Card, Flag, Loading, Notice } from '../components/ui';
 import { EntryHistory } from '../components/EntryHistory';
 import { EditionLink, ParticipantLink } from '../components/links';
+import { useReportSource } from '../hooks/useReportSource';
 import type { countries, editions, profiles } from '../types/database';
 
 type PageData = {
@@ -67,6 +68,9 @@ export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
   }, [id, mode]);
 
   useLoad(load);
+  useReportSource(!data ? null : mode === 'user'
+    ? `Profil użytkownika: ${data.profile?.display_name || 'uczestnik'}`
+    : `Strona kraju: ${data.country?.name ?? '?'}`);
 
   if (error) return <Notice tone="warning">{error} <Link to="/" className="underline">Strona główna</Link></Notice>;
   if (!data) return <Loading label="Wczytywanie..." />;

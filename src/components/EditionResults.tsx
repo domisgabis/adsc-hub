@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Film } from 'lucide-react';
+import { Download, Film, ImageDown } from 'lucide-react';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
 import { entryArtistRefs } from '../lib/data';
@@ -7,6 +7,7 @@ import { editionName, errorMessage, isAtLeast } from '../lib/format';
 import { compareByPointCounts, computeHeatStandings, loadEditionResultsData, type HeatStandings, type MatrixColumn, type StandingRow } from '../lib/results';
 import { renderFinalVideo } from '../lib/finalVideo';
 import { buttonClass } from '../lib/styles';
+import { downloadBlob, fileSlug, renderMatrixPng, type MatrixBadge } from '../lib/pngExport';
 import { Card, Flag, FeedbackNotice, Loading, Notice, Tabs, type Feedback } from './ui';
 import { ParticipantLink, SongCredit } from './links';
 import type { editions, heats } from '../types/database';
@@ -60,7 +61,7 @@ export function EditionResults({ edition, heats, activeHeatId, onSelectHeat }: {
       {!isPublished(heat) && (
         <Notice tone="warning">Wyniki niepubliczne — widoczne wyłącznie dla administratora{heat.voting_open ? ' (głosowanie wciąż trwa)' : ''}.</Notice>
       )}
-      <ResultsMatrix standings={standings} />
+      <ResultsMatrix edition={edition} standings={standings} />
       {heat.is_final && isAdmin && !heat.voting_open && isAtLeast(edition.status, 'final_voting') && (
         <FinalVideoPanel edition={edition} standings={standings} />
       )}
@@ -93,7 +94,7 @@ function rowsForView(standings: HeatStandings, view: ResultsView, columns: Matri
   return scored.map(({ row, score }, index) => ({ ...row, score, viewRank: index + 1 }));
 }
 
-function ResultsMatrix({ standings }: { standings: HeatStandings }) {
+function ResultsMatrix({ edition, standings }: { edition: editions; standings: HeatStandings }) {
   const { heat } = standings;
   const views: ResultsView[] = heat.is_final ? ['full', 'jury', 'tele'] : ['full', 'jury', 'rotw'];
   const [view, setView] = useState<ResultsView>('full');
@@ -116,6 +117,59 @@ function ResultsMatrix({ standings }: { standings: HeatStandings }) {
     rotw: 'Głosy krajów spoza heatu. SUMA to surowa suma punktów, kolumna ROTW — punkty przyznane po przeliczeniu na jeden głos jury.',
     tele: 'Tylko głosy televote — bez jury.',
   }[activeView];
+  const fullFootnote = `${footnote} Remisy rozstrzyga liczba 12-tek, potem 10-tek itd. Punkty wpisu z DSQ są zerowane.`;
+
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  async function exportPng() {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const trailing = [
+        ...(showSplit ? [{ label: 'JURY' }, { label: 'TELE' }] : []),
+        { label: 'SUMA', strong: true },
+        ...(rotwConverted ? [{ label: 'ROTW', accent: true }] : []),
+      ];
+      const blob = await renderMatrixPng({
+        title: `${editionName(edition.edition_number)} — ${heat.name}`,
+        subtitle: `${activeView === 'full' ? 'Macierz punktów' : VIEW_LABELS[activeView]} · głosów: ${votes}${heat.is_final ? '' : ` · awansuje: ${standings.qualifiersCount}`}`,
+        columns: columns.map((column) => ({ label: column.label, country: column.country, accent: column.bucket === 'rotw' })),
+        trailing,
+        rows: rows.map((row) => {
+          const badges: MatrixBadge[] = [];
+          if (row.qualified) badges.push('Q');
+          if (row.entry.is_host_entry) badges.push('HOST');
+          if (row.isDsq) badges.push('DSQ');
+          if (row.isDnf) badges.push('DNF');
+          const artists = entryArtistRefs(row.entry).map((artist) => artist.name).join(', ');
+          return {
+            rank: row.viewRank,
+            country: row.entry.country ?? null,
+            name: row.entry.country?.name ?? '?',
+            nick: row.entry.displayName || null,
+            song: [row.entry.song?.title, artists].filter(Boolean).join(' — '),
+            badges,
+            tone: row.isDsq ? 'dsq' : row.isDnf ? 'dnf' : row.qualified ? 'qualified' : null,
+            cells: columns.map((column) => {
+              const value = row.cells.get(column.key) ?? null;
+              return { value, zeroed: row.zeroedCells.has(column.key) || (row.excluded && value != null) };
+            }),
+            trailing: [
+              ...(showSplit ? [String(row.excluded ? 0 : row.jury), String(row.excluded ? 0 : row.tele)] : []),
+              String(row.score),
+              ...(rotwConverted ? [row.rotw ? String(row.rotw) : ''] : []),
+            ],
+          };
+        }),
+        footnote: fullFootnote,
+      });
+      downloadBlob(blob, `${fileSlug(editionName(edition.edition_number), heat.name, activeView === 'full' ? 'macierz' : VIEW_LABELS[activeView])}.png`);
+    } catch (error) {
+      setExportError(errorMessage(error));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <Card className="overflow-x-auto">
@@ -126,6 +180,7 @@ function ResultsMatrix({ standings }: { standings: HeatStandings }) {
             Głosów: {votes}{!heat.is_final && ` • awansuje: ${standings.qualifiersCount}`}
           </span>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded-xl border border-white/10 bg-white/5 p-0.5" role="radiogroup" aria-label="Widok wyników">
           {views.map((item) => (
             <button key={item} type="button" role="radio" aria-checked={activeView === item} onClick={() => setView(item)}
@@ -135,7 +190,12 @@ function ResultsMatrix({ standings }: { standings: HeatStandings }) {
             </button>
           ))}
         </div>
+          <button type="button" onClick={() => void exportPng()} disabled={exporting || !rows.length} className={buttonClass.ghost} title="Pobierz widoczną macierz jako obraz PNG">
+            <ImageDown className="h-3.5 w-3.5" /> {exporting ? 'Generowanie...' : 'PNG'}
+          </button>
+        </div>
       </div>
+      {exportError && <Notice tone="danger" className="mt-3">Nie udało się wyeksportować PNG: {exportError}</Notice>}
       <table className="mt-3 w-full min-w-[720px] border-separate border-spacing-0 text-left text-xs">
         <thead className="text-slate-400">
           <tr>
@@ -204,7 +264,7 @@ function ResultsMatrix({ standings }: { standings: HeatStandings }) {
       {!rows.length && <p className="mt-3 text-sm text-slate-400">Brak wpisów w tym heacie.</p>}
       {rows.length > 0 && !columns.length && activeView !== 'full' && <p className="mt-3 text-sm text-slate-400">Brak głosów w tej kategorii.</p>}
       <p className="mt-3 text-[11px] text-slate-500">
-        {footnote} Remisy rozstrzyga liczba 12-tek, potem 10-tek itd. Punkty wpisu z DSQ są zerowane.
+        {fullFootnote}
       </p>
     </Card>
   );

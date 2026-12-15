@@ -14,7 +14,8 @@ export const can = {
   manageEditions: (role: Role) => role === 'admin' || role === 'deputy_admin',
   /** Podgląd głosów w trakcie głosowania. */
   seeLiveVotes: (role: Role) => role === 'admin',
-  moderateDatabase: (role: Role) => role === 'admin' || role === 'deputy_admin' || role === 'moderator',
+  /** „Edytuj bazę”: artyści i piosenki. */
+  moderateDatabase: (role: Role) => role === 'admin' || role === 'deputy_admin' || role === 'moderator' || role === 'technician',
   technical: (role: Role) => role === 'admin' || role === 'technician',
   broadcast: (role: Role) => role === 'admin',
 };
@@ -29,7 +30,7 @@ export function managementMenu(role: Role): ManagementLink[] {
   const links: ManagementLink[] = [];
   if (can.manageUsers(role)) links.push({ to: '/management/users', label: 'Użytkownicy' });
   if (can.manageEditions(role)) links.push({ to: '/management/submissions', label: 'Zgłoszenia' });
-  if (can.moderateDatabase(role)) links.push({ to: '/management/moderation', label: 'Moderacja bazy' });
+  if (can.moderateDatabase(role)) links.push({ to: '/management/database', label: 'Edytuj bazę' });
   if (can.technical(role)) links.push({ to: '/management/technical', label: 'Narzędzia techniczne' });
   return links;
 }
