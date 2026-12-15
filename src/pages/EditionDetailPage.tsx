@@ -129,7 +129,7 @@ export function EditionDetailPage() {
         <div className="flex flex-wrap items-start gap-4">
           <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/5">
             {host?.country?.flag_url
-              ? <Link to={`/users/${host.userId}`} className="h-full w-full"><img src={host.country.flag_url} alt={host.country.name} title={`Host: ${host.country.name}`} className="h-full w-full object-cover" /></Link>
+              ? <Link to={host.country ? `/countries/${host.country.id}` : `/users/${host.userId}`} className="h-full w-full"><img src={host.country.flag_url} alt={host.country.name} title={`Host: ${host.country.name}`} className="h-full w-full object-cover" /></Link>
               : <Crown className="h-7 w-7 text-amber-300" />}
           </div>
           <div className="min-w-0 flex-1">

@@ -17,6 +17,7 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ defa
 const SongPage = lazy(() => import('./pages/SongPage').then((m) => ({ default: m.SongPage })));
 const ArtistPage = lazy(() => import('./pages/ArtistPage').then((m) => ({ default: m.ArtistPage })));
 const ParticipantPage = lazy(() => import('./pages/ParticipantPage').then((m) => ({ default: m.ParticipantPage })));
+const UserRedirectPage = lazy(() => import('./pages/ParticipantPage').then((m) => ({ default: m.UserRedirectPage })));
 const UsersManagementPage = lazy(() => import('./pages/UsersManagementPage').then((m) => ({ default: m.UsersManagementPage })));
 const UserDetailPage = lazy(() => import('./pages/UsersManagementPage').then((m) => ({ default: m.UserDetailPage })));
 const EditionsManagementPage = lazy(() => import('./pages/EditionsManagementPage').then((m) => ({ default: m.EditionsManagementPage })));
@@ -56,8 +57,8 @@ function AppGate() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/songs/:id" element={<SongPage />} />
           <Route path="/artists/:id" element={<ArtistPage />} />
-          <Route path="/users/:id" element={<ParticipantPage key="user" mode="user" />} />
-          <Route path="/countries/:id" element={<ParticipantPage key="country" mode="country" />} />
+          <Route path="/users/:id" element={<UserRedirectPage />} />
+          <Route path="/countries/:id" element={<ParticipantPage />} />
           <Route path="/management/users" element={<RequireRole allow={can.manageUsers}><UsersManagementPage /></RequireRole>} />
           <Route path="/management/users/:userId" element={<RequireRole allow={can.manageUsers}><UserDetailPage /></RequireRole>} />
           <Route path="/management/submissions" element={<RequireRole allow={can.manageEditions}><EditionsManagementPage /></RequireRole>} />

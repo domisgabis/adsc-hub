@@ -230,7 +230,7 @@ function ContestBlock({ section }: { section: ContestSection }) {
   const { entry, edition, stages } = section;
   return (
     <section className="adsc-card space-y-4 rounded-2xl p-5">
-      <SectionHeader edition={edition} entry={entry} subtitle={entry.is_host_entry ? 'Konkurs • piosenka hosta' : 'Konkurs'} />
+      <SectionHeader edition={edition} entry={entry} subtitle={entry.is_host_entry ? 'Edycja • Piosenka hosta' : 'Edycja'} />
       {(entry.is_dsq || entry.is_dnf) && (
         <Notice tone={entry.is_dsq ? 'danger' : 'info'}>{entry.is_dsq ? 'DSQ' : 'DNF'}{entry.dsq_reason ? `: ${entry.dsq_reason}` : ''}</Notice>
       )}

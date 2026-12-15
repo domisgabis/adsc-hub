@@ -279,7 +279,7 @@ function ParticipantsBrowser() {
       {error && <Notice tone="danger">{error}</Notice>}
       <Card className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {visible.map((row) => (
-          <Link key={row.country.id} to={row.user ? `/users/${row.user.id}` : `/countries/${row.country.id}`}
+          <Link key={row.country.id} to={`/countries/${row.country.id}`}
             className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3 transition hover:border-cyan-400/40 hover:bg-white/[0.07]">
             <Flag country={row.country} className="h-7 w-10 shrink-0" />
             <div className="min-w-0 flex-1">

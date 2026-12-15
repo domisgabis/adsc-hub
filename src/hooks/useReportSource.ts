@@ -52,8 +52,8 @@ function fallbackLabel(pathname: string): string {
     case 'profile': return 'Mój profil';
     case 'songs': return `Strona piosenki #${second ?? '?'}`;
     case 'artists': return `Strona artysty #${second ?? '?'}`;
-    case 'users': return 'Profil użytkownika';
-    case 'countries': return 'Strona kraju';
+    case 'users': return 'Strona uczestnika';
+    case 'countries': return 'Strona uczestnika';
     case 'management': return MANAGEMENT_LABELS[second ?? ''] ?? 'Zarządzanie';
     default: return pathname;
   }

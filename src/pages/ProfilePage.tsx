@@ -79,7 +79,7 @@ export function ProfilePage() {
             <h1 className="truncate text-2xl font-extrabold text-white">{profile.display_name || 'Mój profil'}</h1>
             <div className="mt-0.5 text-sm text-slate-300">{country ? `${country.name} (${country.code})` : 'Brak przypisanego kraju'}</div>
             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-400"><Mail className="h-3.5 w-3.5" /> {user.email}</div>
-            <Link to={`/users/${profile.id}`} className="mt-1 inline-block text-xs font-semibold text-cyan-300 hover:text-cyan-100">Zobacz profil publiczny →</Link>
+            {country && <Link to={`/countries/${country.id}`} className="mt-1 inline-block text-xs font-semibold text-cyan-300 hover:text-cyan-100">Zobacz stronę uczestnika →</Link>}
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-3 py-1 text-xs font-semibold text-cyan-100">
             <Shield className="h-3.5 w-3.5" /> {roleLabel(profile.role)}

@@ -257,7 +257,7 @@ export function UserDetailPage() {
           <p className="text-sm text-slate-400">{country?.name ?? 'Brak kraju'} • {roleLabel(userProfile.role)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to={`/users/${userProfile.id}`} className={buttonClass.ghost}><ExternalLink className="h-3.5 w-3.5" /> Profil publiczny</Link>
+          <Link to={userProfile.country_id != null ? `/countries/${userProfile.country_id}` : `/users/${userProfile.id}`} className={buttonClass.ghost}><ExternalLink className="h-3.5 w-3.5" /> Strona uczestnika</Link>
           <button type="button" disabled={resetting} onClick={() => void resetCredentials()} className={buttonClass.accent}>
             <KeyRound className="h-3.5 w-3.5" /> {resetting ? 'Resetowanie...' : 'Resetuj dane logowania'}
           </button>

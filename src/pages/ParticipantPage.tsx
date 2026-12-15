@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Crown, Settings2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
@@ -11,7 +11,8 @@ import { editionName, errorMessage, roleLabel } from '../lib/format';
 import { buttonClass } from '../lib/styles';
 import { Card, Flag, Loading, Notice } from '../components/ui';
 import { EntryHistory } from '../components/EntryHistory';
-import { EditionLink, ParticipantLink } from '../components/links';
+import { AchievementShowcase } from '../components/AchievementShowcase';
+import { EditionLink } from '../components/links';
 import { useReportSource } from '../hooks/useReportSource';
 import type { countries, editions, profiles } from '../types/database';
 
@@ -23,8 +24,27 @@ type PageData = {
   hosted: editions[];
 };
 
-/** Strona uczestnika (/users/:id) albo kraju (/countries/:id) z historią startów. */
-export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
+/**
+ * /users/:id — jeden kraj = jeden uczestnik, więc profil użytkownika to po prostu
+ * strona jego kraju. Przekierowanie zachowuje stare linki.
+ */
+export function UserRedirectPage() {
+  const { id } = useParams();
+  const [target, setTarget] = useState<{ id: string | undefined; path: string | null } | null>(null);
+  useEffect(() => {
+    let active = true;
+    void supabase.from('profiles').select('country_id').eq('id', id ?? '').maybeSingle().then(({ data }) => {
+      if (active) setTarget({ id, path: data?.country_id != null ? `/countries/${data.country_id}` : null });
+    });
+    return () => { active = false; };
+  }, [id]);
+  if (!target || target.id !== id) return <Loading label="Wczytywanie..." />;
+  if (!target.path) return <Notice tone="warning">Ten użytkownik nie ma przypisanego kraju. <Link to="/" className="underline">Strona główna</Link></Notice>;
+  return <Navigate to={target.path} replace />;
+}
+
+/** Strona uczestnika = strona kraju (/countries/:id): nagłówek, gablota, historia startów. */
+export function ParticipantPage() {
   const { id } = useParams();
   const { profile: me } = useAuthAndProfile();
   const [data, setData] = useState<PageData | null>(null);
@@ -35,39 +55,26 @@ export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
     setData(null);
     setError(null);
     try {
-      let profile: profiles | null = null;
-      let country: countries | null = null;
-      if (mode === 'user') {
-        const { data: profileRow, error: profileError } = await supabase.from('profiles').select('*').eq('id', id ?? '').maybeSingle();
-        if (profileError) throw profileError;
-        profile = profileRow;
-        if (profile?.country_id) {
-          country = (await supabase.from('countries').select('*').eq('id', profile.country_id).maybeSingle()).data;
-        }
-      } else {
-        const countryId = Number(id);
-        if (!Number.isInteger(countryId)) throw new Error('Nieprawidłowy kraj.');
-        country = (await supabase.from('countries').select('*').eq('id', countryId).maybeSingle()).data;
-        profile = (await supabase.from('profiles').select('*').eq('country_id', countryId).maybeSingle()).data;
-      }
-      if (!profile && !country) throw new Error(mode === 'user' ? 'Nie znaleziono uczestnika.' : 'Nie znaleziono kraju.');
+      const countryId = Number(id);
+      if (!Number.isInteger(countryId)) throw new Error('Nieprawidłowy kraj.');
+      const [{ data: country }, { data: profile }] = await Promise.all([
+        supabase.from('countries').select('*').eq('id', countryId).maybeSingle(),
+        supabase.from('profiles').select('*').eq('country_id', countryId).maybeSingle(),
+      ]);
+      if (!country) throw new Error('Nie znaleziono kraju.');
 
-      // Strona kraju pokazuje wszystkie starty tego kraju, strona użytkownika — jego starty.
-      const entryQuery = mode === 'user'
-        ? supabase.from('entries').select('*').eq('user_id', profile?.id ?? '')
-        : supabase.from('entries').select('*').eq('country_id', country?.id ?? 0);
       const [{ data: entryRows, error: entriesError }, { data: hostedRows }] = await Promise.all([
-        entryQuery,
+        supabase.from('entries').select('*').eq('country_id', countryId),
         profile ? supabase.from('editions').select('*').eq('host_user_id', profile.id).order('edition_number') : Promise.resolve({ data: [] as editions[] }),
       ]);
       if (entriesError) throw entriesError;
       const entries = await buildEntryViews(entryRows ?? []);
       const editionMap = await loadEditionsMap(entries.map((entry) => entry.edition_id));
-      setData({ profile, country, entries, editionMap, hosted: hostedRows ?? [] });
+      setData({ profile: profile ?? null, country, entries, editionMap, hosted: hostedRows ?? [] });
     } catch (loadError) {
       setError(errorMessage(loadError));
     }
-  }, [id, mode]);
+  }, [id]);
 
   useLoad(load);
 
@@ -79,9 +86,7 @@ export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
     return () => { active = false; };
   }, [data]);
 
-  useReportSource(!data ? null : mode === 'user'
-    ? `Profil użytkownika: ${data.profile?.display_name || 'uczestnik'}`
-    : `Strona kraju: ${data.country?.name ?? '?'}`);
+  useReportSource(!data ? null : `Strona uczestnika: ${data.country?.name ?? '?'}${data.profile ? ` (${data.profile.display_name})` : ''}`);
 
   if (error) return <Notice tone="warning">{error} <Link to="/" className="underline">Strona główna</Link></Notice>;
   if (!data) return <Loading label="Wczytywanie..." />;
@@ -91,9 +96,8 @@ export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
   const finals = contest.filter((entry) => entry.qualified_to_final || entry.is_host_entry).length;
   const decided = contest.filter((entry) => entry.qualified_to_final != null || entry.is_host_entry).length;
   const dsq = entries.filter((entry) => entry.is_dsq).length;
-  const otherUsers = mode === 'country'
-    ? Array.from(new Map(entries.filter((entry) => entry.user_id && entry.user_id !== profile?.id).map((entry) => [entry.user_id, entry.displayName])))
-    : [];
+  // Starty zgłoszone wcześniej z innego konta (dziś nie występuje — jeden kraj = jeden uczestnik).
+  const otherUsers = Array.from(new Map(entries.filter((entry) => entry.user_id && entry.user_id !== profile?.id).map((entry) => [entry.user_id, entry.displayName])));
 
   const stats = [
     ['Starty', contest.length],
@@ -111,28 +115,18 @@ export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
         <div className="flex flex-wrap items-center gap-4">
           <Flag country={country} className="h-16 w-24" />
           <div className="min-w-0 flex-1">
-            {mode === 'user' ? (
-              <>
-                <h1 className="truncate text-2xl font-extrabold text-white">{profile?.display_name || 'Uczestnik'}</h1>
-                <div className="mt-0.5 text-sm text-slate-300">
-                  {country ? <Link to={`/countries/${country.id}`} className="hover:text-cyan-200 hover:underline">{country.name}</Link> : 'Brak przypisanego kraju'}
-                  {profile?.role && <span className="text-slate-500"> • {roleLabel(profile.role)}</span>}
-                </div>
-              </>
-            ) : (
-              <>
-                <h1 className="truncate text-2xl font-extrabold text-white">{country?.name}</h1>
-                <div className="mt-0.5 text-sm text-slate-300">
-                  {profile ? <>Uczestnik: <ParticipantLink userId={profile.id} countryId={country?.id} className="font-bold text-white">{profile.display_name}</ParticipantLink></> : 'Kraj bez przypisanego uczestnika'}
-                </div>
-                {otherUsers.length > 0 && (
-                  <div className="mt-0.5 text-xs text-slate-400">
-                    Wcześniej: {otherUsers.map(([userId, name], index) => (
-                      <span key={userId}>{index > 0 && ', '}<ParticipantLink userId={userId} countryId={null}>{name ?? 'uczestnik'}</ParticipantLink></span>
-                    ))}
-                  </div>
-                )}
-              </>
+            <h1 className="truncate text-2xl font-extrabold text-white">{country?.name}</h1>
+            <div className="mt-0.5 text-sm text-slate-300">
+              {profile
+                ? <><span className="font-bold text-white">{profile.display_name}</span>{profile.role && <span className="text-slate-500"> • {roleLabel(profile.role)}</span>}</>
+                : 'Kraj bez przypisanego uczestnika'}
+            </div>
+            {otherUsers.length > 0 && (
+              <div className="mt-0.5 text-xs text-slate-400">
+                Wcześniej: {otherUsers.map(([userId, name], index) => (
+                  <span key={userId}>{index > 0 && ', '}{name ?? 'uczestnik'}</span>
+                ))}
+              </div>
             )}
           </div>
           {profile && can.manageUsers(me?.role) && (
@@ -159,10 +153,12 @@ export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
         )}
       </section>
 
+      <AchievementShowcase achievements={[]} />
+
       <Card>
         <h2 className="font-bold text-white">Historia startów</h2>
         <div className="mt-3">
-          <EntryHistory entries={entries} editionMap={editionMap} winnerEntryIds={winners?.data === data ? winners.ids : undefined} showParticipant={mode === 'country' && otherUsers.length > 0} />
+          <EntryHistory entries={entries} editionMap={editionMap} winnerEntryIds={winners?.data === data ? winners.ids : undefined} showParticipant={otherUsers.length > 0} />
         </div>
       </Card>
     </div>

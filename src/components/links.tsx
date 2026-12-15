@@ -6,10 +6,13 @@ import { Flag } from './ui';
 
 const linkClass = 'hover:text-cyan-200 hover:underline decoration-cyan-400/50 underline-offset-2';
 
-/** Adres strony uczestnika: profil użytkownika, a bez konta — strona kraju. */
+/**
+ * Adres strony uczestnika. Jeden kraj = jeden uczestnik, więc to strona kraju;
+ * gdy znamy tylko konto, /users/:id przekierowuje na jego kraj.
+ */
 function participantPath(userId: string | null | undefined, countryId: number | null | undefined): string | null {
-  if (userId) return `/users/${userId}`;
   if (countryId != null) return `/countries/${countryId}`;
+  if (userId) return `/users/${userId}`;
   return null;
 }
 
