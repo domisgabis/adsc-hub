@@ -20,7 +20,6 @@ const ParticipantPage = lazy(() => import('./pages/ParticipantPage').then((m) =>
 const UsersManagementPage = lazy(() => import('./pages/UsersManagementPage').then((m) => ({ default: m.UsersManagementPage })));
 const UserDetailPage = lazy(() => import('./pages/UsersManagementPage').then((m) => ({ default: m.UserDetailPage })));
 const EditionsManagementPage = lazy(() => import('./pages/EditionsManagementPage').then((m) => ({ default: m.EditionsManagementPage })));
-const VotesAndShowPage = lazy(() => import('./pages/VotesAndShowPage').then((m) => ({ default: m.VotesAndShowPage })));
 const ModerationPage = lazy(() => import('./pages/ModerationPage').then((m) => ({ default: m.ModerationPage })));
 const TechManagementPage = lazy(() => import('./pages/TechManagementPage').then((m) => ({ default: m.TechManagementPage })));
 
@@ -61,12 +60,13 @@ function AppGate() {
           <Route path="/countries/:id" element={<ParticipantPage key="country" mode="country" />} />
           <Route path="/management/users" element={<RequireRole allow={can.manageUsers}><UsersManagementPage /></RequireRole>} />
           <Route path="/management/users/:userId" element={<RequireRole allow={can.manageUsers}><UserDetailPage /></RequireRole>} />
-          <Route path="/management/editions" element={<RequireRole allow={can.manageEditions}><EditionsManagementPage /></RequireRole>} />
-          <Route path="/management/votes" element={<RequireRole allow={can.seePublishedVotes}><VotesAndShowPage /></RequireRole>} />
+          <Route path="/management/submissions" element={<RequireRole allow={can.manageEditions}><EditionsManagementPage /></RequireRole>} />
+          <Route path="/management/editions" element={<Navigate to="/management/submissions" replace />} />
+          <Route path="/management/votes" element={<Navigate to="/management/submissions" replace />} />
           <Route path="/management/moderation" element={<RequireRole allow={can.moderateDatabase}><ModerationPage /></RequireRole>} />
           <Route path="/management/technical" element={<RequireRole allow={can.technical}><TechManagementPage /></RequireRole>} />
-          <Route path="/management/show" element={<Navigate to="/management/votes" replace />} />
-          <Route path="/management/deputy" element={<Navigate to="/management/editions" replace />} />
+          <Route path="/management/show" element={<Navigate to="/management/submissions" replace />} />
+          <Route path="/management/deputy" element={<Navigate to="/management/submissions" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

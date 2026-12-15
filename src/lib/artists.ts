@@ -12,10 +12,14 @@ export interface ArtistOption {
 export interface ArtistAppearance {
   artistId: number;
   song: entry_songs;
-  entry: Pick<entries, 'id' | 'edition_id' | 'status' | 'country_id' | 'user_id' | 'selection_type' | 'is_dsq' | 'is_dnf'>;
+  /** Entry, do którego należy piosenka (NULL = kandydatka preselekcji). */
+  entry: Pick<entries, 'id' | 'edition_id' | 'status' | 'country_id' | 'user_id' | 'selection_type' | 'is_dsq' | 'is_dnf'> | null;
+  /** Preselekcja, w której piosenka startowała jako kandydatka. */
+  preselection: { submissionId: number; editionId: number; countryId: number; userId: string | null; name: string | null; place: number | null } | null;
+  editionId: number | null;
 }
 
-/** Wszystkie występy (piosenki we wpisach) wskazanych artystów. */
+/** Wszystkie piosenki wskazanych artystów: w konkursie i w preselekcjach. */
 export async function loadArtistAppearances(artistIds: number[]): Promise<ArtistAppearance[]> {
   const unique = Array.from(new Set(artistIds));
   if (!unique.length) return [];
@@ -25,31 +29,50 @@ export async function loadArtistAppearances(artistIds: number[]): Promise<Artist
   if (!songIds.length) return [];
   const { data: songRows } = await supabase.from('entry_songs').select('*').in('id', songIds);
   const songs = new Map((songRows ?? []).map((song) => [song.id, song]));
-  const entryIds = Array.from(new Set((songRows ?? []).map((song) => song.entry_id)));
-  const { data: entryRows } = entryIds.length
-    ? await supabase.from('entries').select('id,edition_id,status,country_id,user_id,selection_type,is_dsq,is_dnf').in('id', entryIds)
+  const entryIds = Array.from(new Set((songRows ?? []).map((song) => song.entry_id).filter((id): id is number => id != null)));
+  const [{ data: entryRows }, { data: presRows }] = await Promise.all([
+    entryIds.length
+      ? supabase.from('entries').select('id,edition_id,status,country_id,user_id,selection_type,is_dsq,is_dnf').in('id', entryIds)
+      : Promise.resolve({ data: [] as NonNullable<ArtistAppearance['entry']>[] }),
+    supabase.from('submission_songs').select('song_id,preselection_place,submission_id').in('song_id', songIds).eq('song_role', 'preselection_candidate'),
+  ]);
+  const subIds = Array.from(new Set((presRows ?? []).map((row) => row.submission_id)));
+  const { data: subRows } = subIds.length
+    ? await supabase.from('submissions').select('id,edition_id,country_id,user_id,preselection_name,kind').in('id', subIds).eq('kind', 'preselection')
     : { data: [] };
+  const subMap = new Map((subRows ?? []).map((sub) => [sub.id, sub]));
+  const presBySong = new Map<number, ArtistAppearance['preselection']>();
+  for (const row of presRows ?? []) {
+    const sub = subMap.get(row.submission_id);
+    if (!sub || row.song_id == null) continue;
+    presBySong.set(row.song_id, {
+      submissionId: sub.id, editionId: sub.edition_id, countryId: sub.country_id, userId: sub.user_id,
+      name: sub.preselection_name, place: row.preselection_place,
+    });
+  }
   const entryMap = new Map((entryRows ?? []).map((entry) => [entry.id, entry]));
   return linkRows.flatMap((link) => {
     const song = songs.get(link.song_id);
-    const entry = song ? entryMap.get(song.entry_id) : undefined;
-    return song && entry ? [{ artistId: link.artist_id, song, entry }] : [];
+    if (!song) return [];
+    const entry = song.entry_id != null ? entryMap.get(song.entry_id) ?? null : null;
+    const preselection = presBySong.get(song.id) ?? null;
+    return [{ artistId: link.artist_id, song, entry, preselection, editionId: entry?.edition_id ?? preselection?.editionId ?? null }];
   });
 }
 
 /**
  * Start w głównej edycji = piosenka zatwierdzona do edycji w zaakceptowanym
- * wpisie. Udział jedynie jako kandydatka preselekcji się nie liczy.
+ * entry. Udział jedynie jako kandydatka preselekcji się nie liczy.
  */
 export function isMainStart(appearance: ArtistAppearance): boolean {
-  return appearance.song.is_approved_for_edition && appearance.entry.status === 'accepted';
+  return Boolean(appearance.entry && appearance.song.is_approved_for_edition && appearance.entry.status === 'accepted');
 }
 
 /** artist_id → zbiór edycji, w których artysta wystąpił w konkursie głównym. */
 export function mainStartsByArtist(appearances: ArtistAppearance[], excludeEditionId?: number): Map<number, Set<number>> {
   const result = new Map<number, Set<number>>();
   for (const appearance of appearances) {
-    if (!isMainStart(appearance) || appearance.entry.edition_id === excludeEditionId) continue;
+    if (!isMainStart(appearance) || !appearance.entry || appearance.entry.edition_id === excludeEditionId) continue;
     const set = result.get(appearance.artistId) ?? new Set<number>();
     set.add(appearance.entry.edition_id);
     result.set(appearance.artistId, set);
@@ -58,17 +81,32 @@ export function mainStartsByArtist(appearances: ArtistAppearance[], excludeEditi
 }
 
 /**
- * artist_id → id kraju, który zarezerwował artystę w danej edycji
- * (aktywne zgłoszenie innego uczestnika, piosenka inna niż zapasowa).
+ * artist_id → id kraju, który zarezerwował artystę w danej edycji: aktywne
+ * zgłoszenie innego uczestnika (piosenka główna albo kandydatka otwartej
+ * preselekcji; po jej zamknięciu — tylko zwyciężczyni). Zapasowe nie rezerwują.
  */
-export function reservationsInEdition(appearances: ArtistAppearance[], editionId: number, ownEntryId: number | null): Map<number, number> {
+export async function loadReservations(artistIds: number[], editionId: number, ownSubmissionIds: number[]): Promise<Map<number, number>> {
   const result = new Map<number, number>();
-  for (const appearance of appearances) {
-    const { entry, song } = appearance;
-    if (entry.edition_id !== editionId || entry.id === ownEntryId) continue;
-    if (entry.status !== 'submitted' && entry.status !== 'accepted') continue;
-    if (song.song_role === 'backup' && !song.is_approved_for_edition) continue;
-    result.set(appearance.artistId, entry.country_id);
+  const unique = Array.from(new Set(artistIds));
+  if (!unique.length) return result;
+  const { data: links } = await supabase.from('submission_song_artists').select('*').in('artist_id', unique);
+  const songIds = Array.from(new Set((links ?? []).map((link) => link.submission_song_id)));
+  if (!songIds.length) return result;
+  const { data: songRows } = await supabase.from('submission_songs').select('id,submission_id,song_role,preselection_place').in('id', songIds);
+  const subIds = Array.from(new Set((songRows ?? []).map((song) => song.submission_id)));
+  const { data: subRows } = subIds.length
+    ? await supabase.from('submissions').select('id,edition_id,country_id,status,kind,preselection_closed_at').in('id', subIds).eq('edition_id', editionId)
+    : { data: [] };
+  const subMap = new Map((subRows ?? []).map((sub) => [sub.id, sub]));
+  const songMap = new Map((songRows ?? []).map((song) => [song.id, song]));
+  for (const link of links ?? []) {
+    const song = songMap.get(link.submission_song_id);
+    const sub = song ? subMap.get(song.submission_id) : undefined;
+    if (!song || !sub || ownSubmissionIds.includes(sub.id)) continue;
+    if (sub.status !== 'submitted' && sub.status !== 'accepted') continue;
+    if (song.song_role === 'backup') continue;
+    if (song.song_role === 'preselection_candidate' && sub.preselection_closed_at && song.preselection_place !== 1) continue;
+    result.set(link.artist_id, sub.country_id);
   }
   return result;
 }

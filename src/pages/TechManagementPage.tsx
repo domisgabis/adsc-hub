@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { loadProfileNames } from '../lib/data';
+import { can } from '../lib/permissions';
 import { formatDateTime, TICKET_KIND_LABELS, TICKET_STATUS_LABELS } from '../lib/format';
 import { buttonClass, inputClass, selectClass } from '../lib/styles';
 import { Card, FeedbackNotice, Tabs, type Feedback } from '../components/ui';
@@ -221,7 +222,10 @@ function StatQueriesTab({ notify }: { notify: Notify }) {
 }
 
 function DiscordTab({ notify }: { notify: Notify }) {
+  const { user, profile } = useAuthAndProfile();
   const [items, setItems] = useState<discord_notifications[]>([]);
+  const [message, setMessage] = useState('');
+  const [channel, setChannel] = useState('contest');
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('discord_notifications').select('*').order('created_at', { ascending: false }).limit(100);
@@ -237,7 +241,37 @@ function DiscordTab({ notify }: { notify: Notify }) {
     if (!error) await load();
   }
 
+  async function broadcast(event: React.FormEvent) {
+    event.preventDefault();
+    if (!message.trim()) return notify({ tone: 'warning', text: 'Wpisz treść komunikatu.' });
+    const { error } = await supabase.from('discord_notifications').insert({
+      event_type: 'admin_broadcast',
+      channel_key: channel.trim() || null,
+      payload: { message: message.trim() },
+      status: 'pending',
+      created_by: user?.id ?? null,
+    });
+    notify(error ? { tone: 'danger', text: error.message } : { tone: 'success', text: 'Komunikat dodany do kolejki Discord.' });
+    if (!error) {
+      setMessage('');
+      await load();
+    }
+  }
+
   return (
+    <div className="space-y-4">
+    {can.broadcast(profile?.role) && (
+      <Card className="space-y-2">
+        <h2 className="font-bold text-white">Komunikat na Discord</h2>
+        <form onSubmit={broadcast} className="space-y-2">
+          <div className="grid gap-2 sm:grid-cols-[160px_1fr]">
+            <input value={channel} onChange={(event) => setChannel(event.target.value)} placeholder="kanał" className={inputClass} aria-label="Kanał" />
+            <input value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Treść komunikatu" className={inputClass} aria-label="Treść" />
+          </div>
+          <button type="submit" className={buttonClass.accent}>Dodaj do kolejki</button>
+        </form>
+      </Card>
+    )}
     <Card className="space-y-2">
       <div className="flex justify-end"><button type="button" onClick={() => void load()} className={buttonClass.ghost}><RefreshCw className="h-3.5 w-3.5" /> Odśwież</button></div>
       {items.map((item) => (
@@ -254,5 +288,6 @@ function DiscordTab({ notify }: { notify: Notify }) {
       ))}
       {!items.length && <p className="text-sm text-slate-400">Kolejka jest pusta.</p>}
     </Card>
+    </div>
   );
 }

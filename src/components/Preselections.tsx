@@ -4,38 +4,33 @@ import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
-import { buildEntryViews, entryArtistRefs, entryLabel, type EntryView } from '../lib/data';
+import { fetchSubmissions, submissionLabel, type SubmissionSongView, type SubmissionView } from '../lib/submissions';
 import { ArtistLinks, ParticipantLink, SongLink } from './links';
 import { secondsToTimestamp, youtubeAtTimestamp } from '../lib/format';
 import { buttonClass } from '../lib/styles';
 import { Card, Flag, FeedbackNotice, Loading, type Feedback } from './ui';
-import type { editions, entry_songs, preselection_votes } from '../types/database';
+import type { editions, preselection_votes } from '../types/database';
 
 /**
- * Lista preselekcji edycji: głosowanie (1 głos na preselekcję, zmienialny do
- * zamknięcia zgłoszeń), wyniki dla właściciela i organizatorów oraz wybór
- * zwycięskiej piosenki przez właściciela (zatwierdza ją potem organizator).
+ * Preselekcje edycji (zaakceptowane zgłoszenia preselekcji). Przy głosowaniu
+ * w hubie: 1 głos na preselekcję, zmienialny do jej zamknięcia przez
+ * organizatora. Wyniki widzą organizator, admini i — po zamknięciu — wszyscy.
  */
 export function Preselections({ edition }: { edition: editions }) {
   const { user, profile } = useAuthAndProfile();
-  const [items, setItems] = useState<EntryView[] | null>(null);
+  const [items, setItems] = useState<SubmissionView[] | null>(null);
   const [votes, setVotes] = useState<preselection_votes[]>([]);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [busy, setBusy] = useState(false);
   const canManage = can.manageEditions(profile?.role);
-  const votingOpen = edition.status === 'submissions_open';
 
   const load = useCallback(async () => {
-    const { data } = await supabase
-      .from('entries')
-      .select('*')
-      .eq('edition_id', edition.id)
-      .eq('selection_type', 'preselection')
-      .in('status', ['submitted', 'accepted']);
-    const views = await buildEntryViews(data ?? []);
-    setItems(views.sort((a, b) => entryLabel(a).localeCompare(entryLabel(b), 'pl')));
+    const views = (await fetchSubmissions({ editionId: edition.id, statuses: ['accepted'] }))
+      .filter((item) => item.kind === 'preselection')
+      .sort((a, b) => submissionLabel(a).localeCompare(submissionLabel(b), 'pl'));
+    setItems(views);
     if (views.length) {
-      const { data: voteRows } = await supabase.from('preselection_votes').select('*').in('entry_id', views.map((entry) => entry.id));
+      const { data: voteRows } = await supabase.from('preselection_votes').select('*').in('submission_id', views.map((item) => item.id));
       setVotes(voteRows ?? []);
     } else {
       setVotes([]);
@@ -44,11 +39,11 @@ export function Preselections({ edition }: { edition: editions }) {
 
   useLoad(load);
 
-  async function vote(entry: EntryView, song: entry_songs) {
+  async function vote(submission: SubmissionView, song: SubmissionSongView) {
     if (!user) return;
     setBusy(true);
     setFeedback(null);
-    const previous = votes.filter((item) => item.entry_id === entry.id && item.voter_user_id === user.id);
+    const previous = votes.filter((item) => item.submission_id === submission.id && item.voter_user_id === user.id);
     if (previous.length) {
       const { error } = await supabase.from('preselection_votes').delete().in('id', previous.map((item) => item.id));
       if (error) {
@@ -57,24 +52,10 @@ export function Preselections({ edition }: { edition: editions }) {
         return;
       }
     }
-    const { error } = await supabase.from('preselection_votes').insert({ entry_id: entry.id, song_id: song.id, voter_user_id: user.id, points: 1 });
+    const { error } = await supabase.from('preselection_votes')
+      .insert({ submission_id: submission.id, submission_song_id: song.id, voter_user_id: user.id, points: 1 });
     setBusy(false);
-    setFeedback(error ? { tone: 'danger', text: error.message } : { tone: 'success', text: `Głos w preselekcji ${entryLabel(entry)} zapisany.` });
-    await load();
-  }
-
-  async function chooseWinner(entry: EntryView, song: entry_songs) {
-    if (!window.confirm(`Wybrać „${song.title}” jako reprezentanta? Organizator zatwierdzi piosenkę do edycji.`)) return;
-    setBusy(true);
-    setFeedback(null);
-    const others = entry.songs.filter((item) => item.song_role === 'primary' && item.id !== song.id).map((item) => item.id);
-    const results = await Promise.all([
-      others.length ? supabase.from('entry_songs').update({ song_role: 'preselection_candidate' }).in('id', others) : Promise.resolve({ error: null }),
-      supabase.from('entry_songs').update({ song_role: 'primary' }).eq('id', song.id),
-    ]);
-    setBusy(false);
-    const failed = results.find((result) => result.error);
-    setFeedback(failed?.error ? { tone: 'danger', text: failed.error.message } : { tone: 'success', text: 'Zwycięska piosenka preselekcji wybrana.' });
+    setFeedback(error ? { tone: 'danger', text: error.message } : { tone: 'success', text: `Głos w preselekcji ${submissionLabel(submission)} zapisany.` });
     await load();
   }
 
@@ -83,38 +64,51 @@ export function Preselections({ edition }: { edition: editions }) {
   return (
     <div className="space-y-4">
       <FeedbackNotice feedback={feedback} />
-      {!items.length && <Card><p className="text-sm text-slate-400">W tej edycji nie ma jeszcze preselekcji.</p></Card>}
-      {items.map((entry) => {
-        const isOwner = entry.user_id === user?.id;
-        const showTally = isOwner || canManage || !votingOpen;
-        const myVote = votes.find((item) => item.entry_id === entry.id && item.voter_user_id === user?.id);
-        const tally = (songId: number) => votes.filter((item) => item.song_id === songId).reduce((sum, item) => sum + item.points, 0);
-        const candidates = entry.songs.filter((song) => song.song_role !== 'backup');
-        // Zwyciężczynię można zmieniać do zatwierdzenia piosenki przez organizatora.
-        const canChoose = isOwner
-          && (edition.status === 'submissions_open' || edition.status === 'submissions_review')
-          && !entry.songs.some((song) => song.is_approved_for_edition);
+      {!items.length && <Card><p className="text-sm text-slate-400">W tej edycji nie ma jeszcze zaakceptowanych preselekcji.</p></Card>}
+      {items.map((submission) => {
+        const isOwner = submission.user_id === user?.id;
+        const closed = Boolean(submission.preselection_closed_at);
+        const hub = submission.preselection_mode === 'hub';
+        const votingOpen = hub && !closed;
+        const showTally = closed || isOwner || canManage;
+        const myVote = votes.find((item) => item.submission_id === submission.id && item.voter_user_id === user?.id);
+        const tally = (songId: number) => votes.filter((item) => item.submission_song_id === songId).length;
+        const name = submission.preselection_name || `Preselekcja ${submission.country?.name ?? ''}`.trim();
+        const status = closed ? 'zakończona' : !submission.preselection_mode ? 'w przygotowaniu'
+          : hub ? 'głosowanie trwa' : 'preselekcja zewnętrzna — trwa';
         return (
-          <Card key={entry.id}>
+          <Card key={submission.id}>
             <div className="flex items-center gap-3">
-              <Flag country={entry.country} className="h-6 w-9" />
+              <Flag country={submission.country} className="h-6 w-9" />
               <div>
-                <h3 className="font-bold text-white"><ParticipantLink userId={entry.user_id} countryId={entry.country_id}>{entryLabel(entry)}</ParticipantLink></h3>
-                <p className="text-xs text-slate-400">{entry.displayName ?? 'Uczestnik'} • {candidates.length} kandydatek{showTally ? ` • głosów: ${votes.filter((item) => item.entry_id === entry.id).length}` : ''}</p>
+                <h3 className="font-bold text-white">
+                  <ParticipantLink userId={submission.user_id} countryId={submission.country_id}>{submissionLabel(submission)}</ParticipantLink>
+                  <span className="ml-2 text-sm font-semibold text-violet-200">{name}</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {submission.displayName ?? 'Uczestnik'} • {submission.candidates.length} kandydatek • {status}
+                  {hub && showTally ? ` • głosów: ${votes.filter((item) => item.submission_id === submission.id).length}` : ''}
+                </p>
               </div>
             </div>
             <div className="mt-3 grid gap-2 md:grid-cols-2">
-              {candidates.map((song) => {
-                const chosen = song.song_role === 'primary';
-                const votedHere = myVote?.song_id === song.id;
+              {submission.candidates.map((song) => {
+                const winner = closed && song.preselection_place === 1;
+                const votedHere = myVote?.submission_song_id === song.id;
+                const result = closed
+                  ? song.preselection_points != null ? `${song.preselection_points} ${hub ? 'gł.' : 'pkt'}` : null
+                  : hub && showTally ? `${tally(song.id)} gł.` : null;
                 return (
-                  <div key={song.id} className={`rounded-xl border p-3 ${chosen ? 'border-emerald-400/35 bg-emerald-500/10' : 'border-white/10 bg-white/5'}`}>
+                  <div key={song.id} className={`rounded-xl border p-3 ${winner ? 'border-emerald-400/35 bg-emerald-500/10' : 'border-white/10 bg-white/5'}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="truncate font-semibold text-white"><SongLink songId={song.id}>{song.title}</SongLink></div>
-                        <div className="truncate text-xs text-slate-400"><ArtistLinks artists={entryArtistRefs(entry, song)} fallback="Nieznany wykonawca" /></div>
+                        <div className="truncate font-semibold text-white">
+                          {closed && song.preselection_place != null && <span className="mr-1 text-slate-400">{song.preselection_place}.</span>}
+                          {song.song_id ? <SongLink songId={song.song_id}>{song.title}</SongLink> : song.title}
+                        </div>
+                        <div className="truncate text-xs text-slate-400"><ArtistLinks artists={song.artists} fallback="Nieznany wykonawca" /></div>
                       </div>
-                      {showTally && <span className="shrink-0 rounded-lg bg-white/10 px-2 py-1 text-xs font-bold text-cyan-100">{tally(song.id)} gł.</span>}
+                      {result && <span className="shrink-0 rounded-lg bg-white/10 px-2 py-1 text-xs font-bold text-cyan-100">{result}</span>}
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       {song.youtube_url && (
@@ -123,16 +117,11 @@ export function Preselections({ edition }: { edition: editions }) {
                           <ExternalLink className="h-3 w-3" /> YouTube {song.recap_timestamp_sec ? `(${secondsToTimestamp(song.recap_timestamp_sec)})` : ''}
                         </a>
                       )}
-                      {chosen && <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-200"><Trophy className="h-3 w-3" /> Wybrana</span>}
-                      {!isOwner && votingOpen && (
-                        <button type="button" disabled={busy || votedHere} onClick={() => void vote(entry, song)}
+                      {winner && <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-200"><Trophy className="h-3 w-3" /> Zwyciężczyni</span>}
+                      {!isOwner && votingOpen && user && (
+                        <button type="button" disabled={busy || votedHere} onClick={() => void vote(submission, song)}
                           className={`${buttonClass.secondary} ml-auto`}>
                           {votedHere ? <><Check className="h-3.5 w-3.5" /> Twój głos</> : myVote ? 'Zmień głos' : 'Głosuj'}
-                        </button>
-                      )}
-                      {canChoose && !chosen && (
-                        <button type="button" disabled={busy} onClick={() => void chooseWinner(entry, song)} className={`${buttonClass.accent} ml-auto`}>
-                          Wybierz jako zwyciężczynię
                         </button>
                       )}
                     </div>

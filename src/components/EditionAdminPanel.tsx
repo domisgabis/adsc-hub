@@ -6,18 +6,19 @@ import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
-import { entryLabel, fetchEditionEntries, loadCountries, loadProfileNames, type EntryView } from '../lib/data';
+import { buildEntryViews, entryLabel, fetchEditionEntries, loadCountries, loadProfileNames, type EntryView } from '../lib/data';
 import {
-  BUCKET_LABELS, defaultPointsFor, EDITION_STATUSES, editionName, ENTRY_STATUS_LABELS, errorMessage, formatDateTime,
+  BUCKET_LABELS, defaultPointsFor, EDITION_STATUSES, editionName, errorMessage, formatDateTime,
   fromLocalInputValue, isAtLeast, QUALIFIERS_RULE_LABELS, qualifiersFor, secondsToTimestamp, SELECTION_LABELS,
-  SONG_ROLE_LABELS, STATUS_LABELS, timestampToSeconds, toLocalInputValue,
+  STATUS_LABELS, timestampToSeconds, toLocalInputValue,
 } from '../lib/format';
+import { fetchSubmissions, type SubmissionView } from '../lib/submissions';
 import { entriesForHeat, loadHeatVotes, requiredVoters, type VoteWithItems } from '../lib/results';
 import { buttonClass, inputClass, selectClass } from '../lib/styles';
 import { DrawWheel, type DrawAssignment } from './DrawWheel';
-import { ParticipantLink } from './links';
+import { ArtistLinks, ParticipantLink, SongLink } from './links';
 import { Card, Flag, FeedbackNotice, Loading, Notice, type Feedback } from './ui';
-import type { countries, editions, entries, entry_songs, entry_status_enum, heat_point_rules, heats, qualifiers_rule_enum, song_role_enum } from '../types/database';
+import type { countries, editions, entries, entry_songs, heat_point_rules, heats, qualifiers_rule_enum } from '../types/database';
 
 type Notify = (feedback: Feedback) => void;
 
@@ -410,11 +411,18 @@ function EntriesSection({ edition, heats, entries, setEntries, notify }: {
   setEntries: React.Dispatch<React.SetStateAction<EntryView[] | null>>;
   notify: Notify;
 }) {
-  const { user } = useAuthAndProfile();
-  const [filter, setFilter] = useState<entry_status_enum | 'all'>('all');
   const [dsqReason, setDsqReason] = useState<Record<string, string>>({});
-  const visible = entries.filter((entry) => filter === 'all' || entry.status === filter);
+  const [submissionByEntry, setSubmissionByEntry] = useState<Map<number, SubmissionView>>(new Map());
+  const [busy, setBusy] = useState(false);
   const regularHeats = heats.filter((heat) => !heat.is_final);
+  const accepted = entries.filter((entry) => entry.status === 'accepted');
+
+  const loadSubmissions = useCallback(async () => {
+    const list = await fetchSubmissions({ editionId: edition.id, statuses: ['accepted'] });
+    setSubmissionByEntry(new Map(list.flatMap((item) => (item.entry_id != null ? [[item.entry_id, item] as const] : []))));
+  }, [edition.id]);
+
+  useLoad(loadSubmissions);
 
   const patchLocal = (entryId: number, patch: (entry: EntryView) => EntryView) =>
     setEntries((list) => list?.map((entry) => (entry.id === entryId ? patch(entry) : entry)) ?? list);
@@ -426,25 +434,24 @@ function EntriesSection({ edition, heats, entries, setEntries, notify }: {
   }
 
   async function updateSong(entry: EntryView, song: entry_songs, patch: Partial<entry_songs>) {
-    if (patch.is_approved_for_edition) {
-      const others = entry.songs.filter((item) => item.id !== song.id && item.is_approved_for_edition).map((item) => item.id);
-      if (others.length) {
-        const { error } = await supabase.from('entry_songs').update({ is_approved_for_edition: false }).in('id', others);
-        if (error) return notify({ tone: 'danger', text: error.message });
-      }
-    }
     const { error } = await supabase.from('entry_songs').update(patch).eq('id', song.id);
     if (error) return notify({ tone: 'danger', text: `${song.title}: ${error.message}` });
     patchLocal(entry.id, (current) => {
-      const songs = current.songs.map((item) => item.id === song.id
-        ? { ...item, ...patch }
-        : patch.is_approved_for_edition ? { ...item, is_approved_for_edition: false } : item);
-      return { ...current, songs, song: songs.find((item) => item.is_approved_for_edition) ?? songs.find((item) => item.song_role === 'primary') ?? songs[0] ?? null };
+      const songs = current.songs.map((item) => (item.id === song.id ? { ...item, ...patch } : item));
+      return { ...current, songs, song: current.song?.id === song.id ? { ...current.song, ...patch } : current.song };
     });
   }
 
-  async function setStatus(entry: EntryView, status: entry_status_enum) {
-    await updateEntry(entry, { status, reviewed_by: user?.id ?? null, reviewed_at: new Date().toISOString() });
+  async function substitute(entry: EntryView, backupId: number, title: string) {
+    if (!window.confirm(`Zastąpić piosenkę ${entryLabel(entry)} zapasową „${title}”? Obecna piosenka zniknie z bazy (kandydatka preselekcji wróci do preselekcji).`)) return;
+    setBusy(true);
+    const { error } = await supabase.rpc('substitute_backup_song', { p_entry_id: entry.id, p_backup_id: backupId });
+    setBusy(false);
+    if (error) return notify({ tone: 'danger', text: `${entryLabel(entry)}: ${error.message}` });
+    notify({ tone: 'success', text: `${entryLabel(entry)}: piosenka zastąpiona przez „${title}”.` });
+    const [fresh] = await fetchEditionEntriesById(entry.id);
+    if (fresh) patchLocal(entry.id, () => fresh);
+    await loadSubmissions();
   }
 
   async function applyDsq(entry: EntryView) {
@@ -458,89 +465,77 @@ function EntriesSection({ edition, heats, entries, setEntries, notify }: {
     notify({ tone: 'success', text: `DSQ nadane: ${entryLabel(entry)} (ban do ${editionName(edition.edition_number + 1)}).` });
   }
 
-  const counts = entries.reduce<Record<string, number>>((acc, entry) => ({ ...acc, [entry.status]: (acc[entry.status] ?? 0) + 1 }), {});
-
   return (
     <Card className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold text-white">Zgłoszenia ({entries.length})</h2>
-        <select value={filter} onChange={(event) => setFilter(event.target.value as entry_status_enum | 'all')} className={selectClass} aria-label="Filtr statusu">
-          <option value="all">Wszystkie</option>
-          {Object.entries(ENTRY_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label} ({counts[value] ?? 0})</option>)}
-        </select>
+        <h2 className="text-lg font-bold text-white">Uczestnicy konkursu ({accepted.length})</h2>
+        <span className="text-xs text-slate-400">Zgłoszenia akceptujesz w Zarządzanie → Zgłoszenia.</span>
       </div>
       <div className="space-y-2">
-        {visible.map((entry) => (
-          <details key={entry.id} className={`group rounded-xl border p-3 ${entry.is_dsq ? 'border-rose-500/35 bg-rose-500/5' : entry.is_dnf ? 'border-slate-400/30 bg-slate-500/5' : 'border-white/10 bg-white/[0.03]'}`}>
-            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
-              <Flag country={entry.country} className="h-5 w-7" />
-              <span className="font-bold text-white">{entryLabel(entry)}</span>
-              <span className="text-xs text-slate-400">{entry.displayName}</span>
-              <span className="text-xs text-slate-500">• {SELECTION_LABELS[entry.selection_type]}</span>
-              {entry.is_host_entry && <span className="rounded bg-amber-500/20 px-1.5 text-[10px] font-bold text-amber-200">HOST</span>}
-              {entry.is_dsq && <span className="rounded bg-rose-500/25 px-1.5 text-[10px] font-black text-rose-200">DSQ</span>}
-              {entry.is_dnf && <span className="rounded bg-slate-500/30 px-1.5 text-[10px] font-black text-slate-200">DNF</span>}
-              {entry.qualified_to_final && <span className="rounded bg-emerald-500/20 px-1.5 text-[10px] font-black text-emerald-200">FINAŁ</span>}
-              <span className="ml-auto text-xs font-semibold text-cyan-200">{ENTRY_STATUS_LABELS[entry.status]}</span>
-              <span className="w-full truncate text-[11px] text-slate-400 sm:w-auto">{entry.song ? `${entry.artistsBySong.get(entry.song.id) ?? ''} — ${entry.song.title}` : 'brak piosenki'}</span>
-            </summary>
-            <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
-              <div className="flex flex-wrap gap-2">
-                {(['accepted', 'rejected', 'submitted'] as const).map((status) => (
-                  <button key={status} type="button" disabled={entry.status === status} onClick={() => void setStatus(entry, status)}
-                    className={status === 'accepted' ? buttonClass.secondary : status === 'rejected' ? buttonClass.danger : buttonClass.ghost}>
-                    {status === 'accepted' ? 'Akceptuj' : status === 'rejected' ? 'Odrzuć' : 'Przywróć do weryfikacji'}
-                  </button>
-                ))}
-                {entry.reviewed_at && <span className="self-center text-[11px] text-slate-500">zweryfikowano {formatDateTime(entry.reviewed_at)}</span>}
-              </div>
-              <div className="grid gap-2 sm:grid-cols-4">
-                <label className="text-[11px] text-slate-400">Heat
-                  <select value={entry.heat_id ?? ''} disabled={entry.is_host_entry} onChange={(event) => void updateEntry(entry, { heat_id: event.target.value ? Number(event.target.value) : null })} className={`mt-1 w-full ${selectClass} py-1.5 text-xs`}>
-                    <option value="">{entry.is_host_entry ? 'Host — bezpośrednio w finale' : '— nieprzypisany —'}</option>
-                    {regularHeats.map((heat) => <option key={heat.id} value={heat.id}>{heat.name}</option>)}
-                  </select>
-                </label>
-                <label className="text-[11px] text-slate-400">{entry.is_host_entry ? 'Kolejność startowa' : 'Kolejność w heacie'}
-                  <input type="number" min="1" defaultValue={entry.running_order ?? ''} key={`ro-${entry.id}-${entry.running_order}`}
-                    onBlur={(event) => {
-                      const value = event.target.value ? Number(event.target.value) : null;
-                      if (value !== entry.running_order) void updateEntry(entry, { running_order: value });
-                    }}
-                    className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
-                </label>
-                <label className="text-[11px] text-slate-400">Kolejność w finale
-                  <input type="number" min="1" defaultValue={entry.final_running_order ?? ''} key={`fro-${entry.id}-${entry.final_running_order}`}
-                    onBlur={(event) => {
-                      const value = event.target.value ? Number(event.target.value) : null;
-                      if (value !== entry.final_running_order) void updateEntry(entry, { final_running_order: value });
-                    }}
-                    className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
-                </label>
-                <label className="flex items-center gap-2 self-end rounded-lg border border-white/10 px-2 py-2 text-xs text-slate-300">
-                  <input type="checkbox" checked={entry.qualified_to_final ?? false} onChange={(event) => void updateEntry(entry, { qualified_to_final: event.target.checked })} /> Awans do finału
-                </label>
-              </div>
-              {entry.selection_type === 'preselection' && (
-                <label className="block text-[11px] text-slate-400">Nazwa preselekcji
-                  <input defaultValue={entry.preselection_name ?? ''} key={`pn-${entry.id}-${entry.preselection_name}`} placeholder={`Preselekcja ${entry.country?.name ?? ''}`}
-                    onBlur={(event) => {
-                      const value = event.target.value.trim() || null;
-                      if (value !== entry.preselection_name) void updateEntry(entry, { preselection_name: value });
-                    }}
-                    className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
-                </label>
-              )}
-              <div className="space-y-2">
-                {entry.songs.map((song) => (
-                  <div key={song.id} className={`grid gap-2 rounded-lg border p-2 md:grid-cols-[1.4fr_150px_90px_auto] ${song.is_approved_for_edition ? 'border-emerald-400/30 bg-emerald-500/5' : 'border-white/5'}`}>
+        {accepted.map((entry) => {
+          const submission = submissionByEntry.get(entry.id);
+          const backups = submission?.backups.filter((song) => song.song_id == null) ?? [];
+          const song = entry.song;
+          return (
+            <details key={entry.id} className={`group rounded-xl border p-3 ${entry.is_dsq ? 'border-rose-500/35 bg-rose-500/5' : entry.is_dnf ? 'border-slate-400/30 bg-slate-500/5' : 'border-white/10 bg-white/[0.03]'}`}>
+              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
+                <Flag country={entry.country} className="h-5 w-7" />
+                <span className="font-bold text-white">{entryLabel(entry)}</span>
+                <span className="text-xs text-slate-400">{entry.displayName}</span>
+                <span className="text-xs text-slate-500">• {SELECTION_LABELS[entry.selection_type]}</span>
+                {entry.is_host_entry && <span className="rounded bg-amber-500/20 px-1.5 text-[10px] font-bold text-amber-200">HOST</span>}
+                {entry.is_dsq && <span className="rounded bg-rose-500/25 px-1.5 text-[10px] font-black text-rose-200">DSQ</span>}
+                {entry.is_dnf && <span className="rounded bg-slate-500/30 px-1.5 text-[10px] font-black text-slate-200">DNF</span>}
+                {entry.qualified_to_final && <span className="rounded bg-emerald-500/20 px-1.5 text-[10px] font-black text-emerald-200">FINAŁ</span>}
+                <span className="ml-auto w-full truncate text-[11px] text-slate-400 sm:w-auto">{song ? `${entry.artistsBySong.get(song.id) ?? ''} — ${song.title}` : 'brak piosenki'}</span>
+              </summary>
+              <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
+                <div className="grid gap-2 sm:grid-cols-4">
+                  <label className="text-[11px] text-slate-400">Heat
+                    <select value={entry.heat_id ?? ''} disabled={entry.is_host_entry} onChange={(event) => void updateEntry(entry, { heat_id: event.target.value ? Number(event.target.value) : null })} className={`mt-1 w-full ${selectClass} py-1.5 text-xs`}>
+                      <option value="">{entry.is_host_entry ? 'Host — bezpośrednio w finale' : '— nieprzypisany —'}</option>
+                      {regularHeats.map((heat) => <option key={heat.id} value={heat.id}>{heat.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-[11px] text-slate-400">{entry.is_host_entry ? 'Kolejność startowa' : 'Kolejność w heacie'}
+                    <input type="number" min="1" defaultValue={entry.running_order ?? ''} key={`ro-${entry.id}-${entry.running_order}`}
+                      onBlur={(event) => {
+                        const value = event.target.value ? Number(event.target.value) : null;
+                        if (value !== entry.running_order) void updateEntry(entry, { running_order: value });
+                      }}
+                      className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
+                  </label>
+                  <label className="text-[11px] text-slate-400">Kolejność w finale
+                    <input type="number" min="1" defaultValue={entry.final_running_order ?? ''} key={`fro-${entry.id}-${entry.final_running_order}`}
+                      onBlur={(event) => {
+                        const value = event.target.value ? Number(event.target.value) : null;
+                        if (value !== entry.final_running_order) void updateEntry(entry, { final_running_order: value });
+                      }}
+                      className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
+                  </label>
+                  <label className="flex items-center gap-2 self-end rounded-lg border border-white/10 px-2 py-2 text-xs text-slate-300">
+                    <input type="checkbox" checked={entry.qualified_to_final ?? false} onChange={(event) => void updateEntry(entry, { qualified_to_final: event.target.checked })} /> Awans do finału
+                  </label>
+                </div>
+                {entry.selection_type === 'preselection' && (
+                  <label className="block text-[11px] text-slate-400">Nazwa preselekcji
+                    <input defaultValue={entry.preselection_name ?? ''} key={`pn-${entry.id}-${entry.preselection_name}`} placeholder={`Preselekcja ${entry.country?.name ?? ''}`}
+                      onBlur={(event) => {
+                        const value = event.target.value.trim() || null;
+                        if (value !== entry.preselection_name) void updateEntry(entry, { preselection_name: value });
+                      }}
+                      className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
+                  </label>
+                )}
+                {song && (
+                  <div className="grid gap-2 rounded-lg border border-emerald-400/30 bg-emerald-500/5 p-2 md:grid-cols-[1.4fr_90px]">
                     <div className="min-w-0">
                       <input defaultValue={song.title} key={`t-${song.id}-${song.title}`} aria-label="Tytuł"
                         onBlur={(event) => event.target.value.trim() !== song.title && void updateSong(entry, song, { title: event.target.value.trim() })}
                         className={`w-full ${inputClass} py-1.5 text-xs`} />
                       <div className="mt-1 truncate text-[11px] text-slate-400">
                         {entry.artistsBySong.get(song.id) ?? 'brak artystów'} • <a href={song.youtube_url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline">YouTube</a>
-                        {song.backup_priority != null && ` • priorytet ${song.backup_priority}`}
+                        {' • '}<SongLink songId={song.id} className="text-cyan-300 hover:underline">strona piosenki</SongLink>
                       </div>
                       <input defaultValue={song.spotify_url ?? ''} key={`sp-${song.id}-${song.spotify_url}`} placeholder="Link Spotify" aria-label="Link Spotify"
                         onBlur={(event) => {
@@ -549,41 +544,52 @@ function EntriesSection({ edition, heats, entries, setEntries, notify }: {
                         }}
                         className={`mt-1 w-full ${inputClass} py-1.5 text-xs`} />
                     </div>
-                    <select value={song.song_role} onChange={(event) => void updateSong(entry, song, { song_role: event.target.value as song_role_enum })} className={`${selectClass} py-1.5 text-xs`} aria-label="Rola piosenki">
-                      {Object.entries(SONG_ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                    </select>
                     <input defaultValue={secondsToTimestamp(song.recap_timestamp_sec)} key={`ts-${song.id}-${song.recap_timestamp_sec}`} placeholder="M:SS" aria-label="Recap (M:SS)"
                       onBlur={(event) => {
                         const seconds = timestampToSeconds(event.target.value);
                         if (event.target.value && seconds === null) notify({ tone: 'warning', text: 'Timestamp musi mieć format M:SS.' });
                         else if (seconds !== song.recap_timestamp_sec) void updateSong(entry, song, { recap_timestamp_sec: seconds });
                       }}
-                      className={`${inputClass} py-1.5 text-xs`} />
-                    <label className="flex items-center gap-2 text-xs text-slate-300">
-                      <input type="checkbox" checked={song.is_approved_for_edition} onChange={(event) => void updateSong(entry, song, { is_approved_for_edition: event.target.checked })} />
-                      Zatwierdzona
-                    </label>
+                      className={`${inputClass} self-start py-1.5 text-xs`} />
                   </div>
-                ))}
+                )}
+                {backups.length > 0 && (
+                  <div className="space-y-1">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Piosenki zapasowe ze zgłoszenia</h4>
+                    {backups.map((backup) => (
+                      <div key={backup.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/5 px-2 py-1.5 text-xs">
+                        <span className="text-slate-500">#{backup.backup_priority}</span>
+                        <span className="min-w-0 flex-1 truncate text-slate-200">{backup.title} <span className="text-slate-400">— <ArtistLinks artists={backup.artists} fallback="?" flags={false} /></span></span>
+                        <a href={backup.youtube_url} target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline">YouTube</a>
+                        <button type="button" disabled={busy} onClick={() => void substitute(entry, backup.id, backup.title)} className={buttonClass.ghost}>Zamień na tę piosenkę</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {entry.is_dsq ? (
+                  <Notice tone="danger">DSQ {formatDateTime(entry.dsq_at, '')}: {entry.dsq_reason ?? 'brak powodu'}</Notice>
+                ) : entry.is_dnf ? (
+                  <Notice>DNF ({entry.dsq_stage === 'final' ? 'przed finałem' : 'w heacie'}): {entry.dsq_reason ?? 'wycofanie się z udziału'}</Notice>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <input value={dsqReason[entry.id] ?? ''} onChange={(event) => setDsqReason({ ...dsqReason, [entry.id]: event.target.value })}
+                      placeholder="Powód DSQ (np. brak głosu w Heat 2)" className={`min-w-60 flex-1 ${inputClass} py-1.5 text-xs`} />
+                    <button type="button" onClick={() => void applyDsq(entry)} className={buttonClass.danger}><ShieldAlert className="h-3.5 w-3.5" /> Nadaj DSQ</button>
+                  </div>
+                )}
               </div>
-              {entry.is_dsq ? (
-                <Notice tone="danger">DSQ {formatDateTime(entry.dsq_at, '')}: {entry.dsq_reason ?? 'brak powodu'}</Notice>
-              ) : entry.is_dnf ? (
-                <Notice>DNF ({entry.dsq_stage === 'final' ? 'przed finałem' : 'w heacie'}): {entry.dsq_reason ?? 'wycofanie się z udziału'}</Notice>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  <input value={dsqReason[entry.id] ?? ''} onChange={(event) => setDsqReason({ ...dsqReason, [entry.id]: event.target.value })}
-                    placeholder="Powód DSQ (np. brak głosu w Heat 2)" className={`min-w-60 flex-1 ${inputClass} py-1.5 text-xs`} />
-                  <button type="button" onClick={() => void applyDsq(entry)} className={buttonClass.danger}><ShieldAlert className="h-3.5 w-3.5" /> Nadaj DSQ</button>
-                </div>
-              )}
-            </div>
-          </details>
-        ))}
-        {!visible.length && <p className="text-sm text-slate-400">Brak zgłoszeń.</p>}
+            </details>
+          );
+        })}
+        {!accepted.length && <p className="text-sm text-slate-400">W konkursie nie ma jeszcze uczestników — zaakceptuj zgłoszenia w Zarządzanie → Zgłoszenia.</p>}
       </div>
     </Card>
   );
+}
+
+async function fetchEditionEntriesById(entryId: number): Promise<EntryView[]> {
+  const { data } = await supabase.from('entries').select('*').eq('id', entryId);
+  return buildEntryViews(data ?? []);
 }
 
 // ============================================================================

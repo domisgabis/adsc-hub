@@ -7,6 +7,7 @@ import { errorMessage } from '../lib/format';
 import { fetchAllRows, loadCountries } from '../lib/data';
 import { buttonClass, inputClass, selectClass } from '../lib/styles';
 import { Card, FeedbackNotice, type Feedback } from '../components/ui';
+import { ArtistAvatar } from '../components/ArtistAvatar';
 import type { artist_aliases, artists, countries } from '../types/database';
 
 type ArtistRow = artists & { aliases: artist_aliases[]; songCount: number };
@@ -128,6 +129,14 @@ function ArtistEditor({ artist, all, notify, onChanged }: {
     if (error) throw error;
   }, 'Nazwa zmieniona.');
 
+  const [imageUrl, setImageUrl] = useState(artist.image_url ?? '');
+  const saveImage = () => run(async () => {
+    const value = imageUrl.trim() || null;
+    if (value && !/^https:\/\/\S+$/.test(value)) throw new Error('Link do zdjęcia musi zaczynać się od https://');
+    const { error } = await supabase.from('artists').update({ image_url: value }).eq('id', artist.id);
+    if (error) throw error;
+  }, 'Zdjęcie zapisane.');
+
   const setCountry = (value: string) => run(async () => {
     const { error } = await supabase.from('artists').update({ country_id: value ? Number(value) : null }).eq('id', artist.id);
     if (error) throw error;
@@ -148,29 +157,9 @@ function ArtistEditor({ artist, all, notify, onChanged }: {
     const target = all.find((item) => item.id === Number(mergeTarget));
     if (!target || !window.confirm(`Scalić „${artist.canonical_name}” z „${target.canonical_name}”? Piosenki i pseudonimy zostaną przeniesione, a duplikat usunięty.`)) return;
     void run(async () => {
-      const { data: links, error: linkError } = await supabase.from('song_artists').select('*').eq('artist_id', artist.id);
-      if (linkError) throw linkError;
-      const { data: targetLinks } = await supabase.from('song_artists').select('song_id').eq('artist_id', target.id);
-      const targetSongs = new Set((targetLinks ?? []).map((link) => link.song_id));
-      for (const link of links ?? []) {
-        if (targetSongs.has(link.song_id)) {
-          const { error } = await supabase.from('song_artists').delete().eq('song_id', link.song_id).eq('artist_id', artist.id);
-          if (error) throw error;
-        } else {
-          const { error } = await supabase.from('song_artists').update({ artist_id: target.id }).eq('song_id', link.song_id).eq('artist_id', artist.id);
-          if (error) throw error;
-        }
-      }
-      const { error: aliasError } = await supabase.from('artist_aliases').update({ artist_id: target.id }).eq('artist_id', artist.id);
-      if (aliasError) throw aliasError;
-      if (target.country_id == null && artist.country_id != null) {
-        const { error: countryError } = await supabase.from('artists').update({ country_id: artist.country_id }).eq('id', target.id);
-        if (countryError) throw countryError;
-      }
-      const { error: keepNameError } = await supabase.from('artist_aliases').insert({ artist_id: target.id, alias_name: artist.canonical_name });
-      if (keepNameError) throw keepNameError;
-      const { error: deleteError } = await supabase.from('artists').delete().eq('id', artist.id);
-      if (deleteError) throw deleteError;
+      // Jedna transakcja w bazie: piosenki, piosenki w zgłoszeniach, pseudonimy, kraj i zdjęcie.
+      const { error } = await supabase.rpc('merge_artists', { p_source: artist.id, p_target: target.id, p_keep_name_as_alias: true });
+      if (error) throw error;
     }, `Scalono z „${target.canonical_name}” (dawna nazwa zapisana jako pseudonim).`, true);
   };
 
@@ -199,6 +188,14 @@ function ArtistEditor({ artist, all, notify, onChanged }: {
           {countryList.map((country) => <option key={country.id} value={country.id}>{country.name}</option>)}
         </select>
       </label>
+      <div className="space-y-1">
+        <span className="text-sm font-bold text-white">Zdjęcie (link)</span>
+        <div className="flex items-center gap-2">
+          <ArtistAvatar url={imageUrl.trim() || null} name={artist.canonical_name} className="h-10 w-10" />
+          <input value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} placeholder="https://..." className={`flex-1 ${inputClass}`} aria-label="Link do zdjęcia" />
+          <button type="button" disabled={busy || (imageUrl.trim() || null) === artist.image_url} onClick={() => void saveImage()} className={buttonClass.secondary}>Zapisz</button>
+        </div>
+      </div>
       <div className="space-y-2">
         <h3 className="text-sm font-bold text-white">Pseudonimy</h3>
         <div className="flex flex-wrap gap-1.5">

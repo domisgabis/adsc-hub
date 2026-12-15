@@ -1,14 +1,16 @@
 import { useCallback, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2, Trophy } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { useNow } from '../hooks/useNow';
 import { isBannedFor, loadCountries } from '../lib/data';
 import {
-  loadArtistAppearances, mainStartsByArtist, MAX_MAIN_STARTS, MAX_PRESELECTION_ARTISTS,
-  reservationsInEdition, type ArtistOption,
+  loadArtistAppearances, loadReservations, mainStartsByArtist, MAX_MAIN_STARTS, MAX_PRESELECTION_ARTISTS,
+  type ArtistOption,
 } from '../lib/artists';
+import { buildSubmissionViews, type SubmissionView } from '../lib/submissions';
+import { ArtistLinks } from './links';
 import {
   editionName, ENTRY_STATUS_LABELS, errorMessage, formatDateTime, isValidUrl, secondsToTimestamp,
   SELECTION_LABELS, timestampToSeconds,
@@ -16,11 +18,11 @@ import {
 import { buttonClass, inputClass } from '../lib/styles';
 import { ArtistPicker } from './ArtistPicker';
 import { Card, Flag, FeedbackNotice, Loading, Notice, type Feedback } from './ui';
-import type { editions, entries, selection_type_enum, song_role_enum } from '../types/database';
+import type { editions, preselection_mode_enum, preselection_votes, selection_type_enum, song_role_enum, submissions } from '../types/database';
 
 type SongDraft = {
   key: string;
-  /** id istniejącego wiersza entry_songs (null = nowa piosenka). */
+  /** id istniejącego wiersza submission_songs (null = nowa piosenka). */
   id: number | null;
   title: string;
   youtube_url: string;
@@ -45,7 +47,10 @@ const isMain = (song: SongDraft) => song.role !== 'backup';
 
 export function EditionSubmission({ edition }: { edition: editions }) {
   const { user, profile, country } = useAuthAndProfile();
-  const [entry, setEntry] = useState<entries | null>(null);
+  const [entry, setEntry] = useState<submissions | null>(null);
+  /** Pełny widok zgłoszenia (do prowadzenia preselekcji) i zgłoszenie zwycięzcy. */
+  const [view, setView] = useState<SubmissionView | null>(null);
+  const [winnerSubmission, setWinnerSubmission] = useState<SubmissionView | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectionType, setSelectionType] = useState<selection_type_enum>('internal');
   const [preselectionName, setPreselectionName] = useState('');
@@ -58,16 +63,21 @@ export function EditionSubmission({ edition }: { edition: editions }) {
 
   const load = useCallback(async () => {
     if (!user) return;
-    const { data: existing } = await supabase.from('entries').select('*').eq('edition_id', edition.id).eq('user_id', user.id).maybeSingle();
-    setEntry(existing ?? null);
+    const { data: mine } = await supabase.from('submissions').select('*').eq('edition_id', edition.id).eq('user_id', user.id);
+    const existing = (mine ?? []).find((item) => item.kind !== 'preselection_winner') ?? null;
+    const winner = existing ? (mine ?? []).find((item) => item.parent_submission_id === existing.id) ?? null : null;
+    setEntry(existing);
+    const views = await buildSubmissionViews([existing, winner].filter((item): item is submissions => item != null));
+    setView(views.find((item) => item.id === existing?.id) ?? null);
+    setWinnerSubmission(views.find((item) => item.id === winner?.id) ?? null);
     if (existing) {
-      setSelectionType(existing.selection_type);
+      setSelectionType(existing.kind === 'preselection' ? 'preselection' : 'internal');
       setPreselectionName(existing.preselection_name ?? '');
-      const { data: songRows } = await supabase.from('entry_songs').select('*').eq('entry_id', existing.id);
+      const { data: songRows } = await supabase.from('submission_songs').select('*').eq('submission_id', existing.id);
       const rows = songRows ?? [];
       setSavedSongIds(rows.map((song) => song.id));
       const { data: links } = rows.length
-        ? await supabase.from('song_artists').select('*').in('song_id', rows.map((song) => song.id))
+        ? await supabase.from('submission_song_artists').select('*').in('submission_song_id', rows.map((song) => song.id))
         : { data: [] };
       const artistIds = Array.from(new Set((links ?? []).map((link) => link.artist_id)));
       const { data: artistRows } = artistIds.length
@@ -86,7 +96,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
           timestamp: secondsToTimestamp(song.recap_timestamp_sec),
           role: song.song_role,
           artists: (links ?? [])
-            .filter((link) => link.song_id === song.id)
+            .filter((link) => link.submission_song_id === song.id)
             .sort((a, b) => a.artist_order - b.artist_order)
             .map((link) => ({ id: link.artist_id, name: names.get(link.artist_id) ?? '?' })),
         }));
@@ -155,7 +165,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
     const artistIds = Array.from(new Set(songs.flatMap((song) => song.artists.map((artist) => artist.id))));
     const appearances = await loadArtistAppearances(artistIds);
     const starts = mainStartsByArtist(appearances, edition.id);
-    const reservations = reservationsInEdition(appearances, edition.id, entry?.id ?? null);
+    const reservations = await loadReservations(artistIds, edition.id, entry ? [entry.id] : []);
     const names = new Map(songs.flatMap((song) => song.artists.map((artist) => [artist.id, artist.name] as const)));
     for (const artistId of artistIds) {
       const count = starts.get(artistId)?.size ?? 0;
@@ -183,18 +193,18 @@ export function EditionSubmission({ edition }: { edition: editions }) {
           return;
         }
       }
-      // Kraj, flaga hosta i czas wysłania ustawia baza (private.guard_entries).
+      // Kraj i czas wysłania ustawia baza (private.guard_submissions).
       const entryPatch = {
-        selection_type: selectionType,
+        kind: selectionType,
         status,
         preselection_name: selectionType === 'preselection' ? preselectionName.trim() || null : null,
       };
       let entryId = entry?.id;
       if (entryId) {
-        const { error } = await supabase.from('entries').update(entryPatch).eq('id', entryId);
+        const { error } = await supabase.from('submissions').update(entryPatch).eq('id', entryId);
         if (error) throw error;
       } else {
-        const { data, error } = await supabase.from('entries')
+        const { data, error } = await supabase.from('submissions')
           .insert({ ...entryPatch, edition_id: edition.id, user_id: user.id, country_id: profile.country_id })
           .select('*').single();
         if (error || !data) throw error ?? new Error('Nie udało się utworzyć zgłoszenia.');
@@ -207,7 +217,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
       const keptIds = new Set(ordered.map((song) => song.id).filter((id): id is number => id != null));
       const removedIds = savedSongIds.filter((id) => !keptIds.has(id));
       if (removedIds.length) {
-        const { error } = await supabase.from('entry_songs').delete().in('id', removedIds);
+        const { error } = await supabase.from('submission_songs').delete().in('id', removedIds);
         if (error) throw error;
       }
 
@@ -223,18 +233,18 @@ export function EditionSubmission({ edition }: { edition: editions }) {
         };
         let songId = song.id;
         if (songId != null) {
-          const { error } = await supabase.from('entry_songs').update(row).eq('id', songId);
+          const { error } = await supabase.from('submission_songs').update(row).eq('id', songId);
           if (error) throw error;
-          const { error: unlinkError } = await supabase.from('song_artists').delete().eq('song_id', songId);
+          const { error: unlinkError } = await supabase.from('submission_song_artists').delete().eq('submission_song_id', songId);
           if (unlinkError) throw unlinkError;
         } else {
-          const { data, error } = await supabase.from('entry_songs').insert({ ...row, entry_id: entryId }).select('id').single();
+          const { data, error } = await supabase.from('submission_songs').insert({ ...row, submission_id: entryId }).select('id').single();
           if (error || !data) throw error ?? new Error('Nie zapisano piosenki.');
           songId = data.id;
         }
         if (song.artists.length) {
-          const { error } = await supabase.from('song_artists')
-            .insert(song.artists.map((artist, order) => ({ song_id: songId!, artist_id: artist.id, artist_order: order + 1 })));
+          const { error } = await supabase.from('submission_song_artists')
+            .insert(song.artists.map((artist, order) => ({ submission_song_id: songId!, artist_id: artist.id, artist_order: order + 1 })));
           if (error) throw error;
         }
       }
@@ -252,7 +262,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
 
   async function withdraw() {
     if (!entry || !window.confirm('Wycofać zgłoszenie? Zarezerwowani artyści zostaną zwolnieni.')) return;
-    const { error } = await supabase.from('entries').update({ status: 'withdrawn' }).eq('id', entry.id);
+    const { error } = await supabase.from('submissions').update({ status: 'withdrawn' }).eq('id', entry.id);
     if (error) setFeedback({ tone: 'danger', text: error.message });
     else {
       setEntry({ ...entry, status: 'withdrawn' });
@@ -290,9 +300,6 @@ export function EditionSubmission({ edition }: { edition: editions }) {
       </div>
       <input value={song.spotify_url} disabled={!editable} onChange={(event) => update(song.key, { spotify_url: event.target.value })}
         placeholder="Link Spotify (opcjonalnie) — https://open.spotify.com/track/..." aria-label="Link Spotify" className={inputClass} />
-      {song.role === 'primary' && selectionType === 'preselection' && (
-        <span className="inline-block rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-200">Wybrana jako zwyciężczyni preselekcji</span>
-      )}
     </div>
   );
 
@@ -315,7 +322,19 @@ export function EditionSubmission({ edition }: { edition: editions }) {
 
       {banned && <Notice tone="danger">Ban DSQ obejmuje tę edycję. {profile?.ban_reason ?? ''}</Notice>}
       {(edition.status !== 'submissions_open' || !windowOpen) && !banned && <Notice tone="info">Przyjmowanie zgłoszeń jest zamknięte — poniżej widzisz zapisane zgłoszenie.</Notice>}
-      {locked && <Notice tone={entry?.status === 'accepted' ? 'success' : 'warning'}>Zgłoszenie zostało {entry?.status === 'accepted' ? 'zaakceptowane' : 'odrzucone'} — zmiany są możliwe tylko przez organizatorów.</Notice>}
+      {locked && (
+        <Notice tone={entry?.status === 'accepted' ? 'success' : 'warning'}>
+          {entry?.status === 'rejected'
+            ? 'Zgłoszenie zostało odrzucone — zmiany są możliwe tylko przez organizatorów.'
+            : entry?.kind === 'preselection'
+              ? 'Zgoda na preselekcję! Przeprowadź ją poniżej, a po jej zamknięciu zgłoś zwycięzcę — dopiero zaakceptowany zwycięzca staje się entry w konkursie.'
+              : 'Zgłoszenie zaakceptowane — Twoja piosenka jest oficjalnie w konkursie.'}
+        </Notice>
+      )}
+
+      {view && view.kind === 'preselection' && view.status === 'accepted' && (
+        <PreselectionOrganizer submission={view} winner={winnerSubmission} edition={edition} onChanged={load} />
+      )}
 
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tryb wyboru">
         {(['internal', 'preselection'] as const).map((mode) => (
@@ -375,11 +394,173 @@ export function EditionSubmission({ edition }: { edition: editions }) {
             {saving ? 'Zapisywanie...' : entry?.status === 'submitted' ? 'Zaktualizuj zgłoszenie' : 'Wyślij zgłoszenie'}
           </button>
           <button type="button" disabled={saving} onClick={() => void save('draft')} className={buttonClass.ghost}>Zapisz szkic</button>
-          {entry && entry.status !== 'withdrawn' && (
+          {entry && entry.status !== 'withdrawn' && entry.status !== 'draft' && (
             <button type="button" disabled={saving} onClick={() => void withdraw()} className={buttonClass.danger}>Wycofaj zgłoszenie</button>
           )}
         </div>
       )}
     </Card>
+  );
+}
+
+/**
+ * Prowadzenie zaakceptowanej preselekcji przez uczestnika: wybór sposobu
+ * (hub / zewnętrzna), wyniki, zamknięcie i zgłoszenie zwycięzcy.
+ */
+function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
+  submission: SubmissionView;
+  winner: SubmissionView | null;
+  edition: editions;
+  onChanged: () => Promise<void>;
+}) {
+  const [votes, setVotes] = useState<preselection_votes[]>([]);
+  const [results, setResults] = useState<Record<number, { place: string; points: string }>>({});
+  const [tieWinner, setTieWinner] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [busy, setBusy] = useState(false);
+  const closed = Boolean(submission.preselection_closed_at);
+  const mode = submission.preselection_mode;
+  const winnerSong = submission.candidates.find((song) => song.preselection_place === 1) ?? null;
+  const stageOpen = edition.status === 'submissions_open' || edition.status === 'submissions_review';
+
+  const loadVotes = useCallback(async () => {
+    if (mode !== 'hub') return setVotes([]);
+    const { data } = await supabase.from('preselection_votes').select('*').eq('submission_id', submission.id);
+    setVotes(data ?? []);
+  }, [mode, submission.id]);
+
+  useLoad(loadVotes);
+
+  const tally = (songId: number) => votes.filter((vote) => vote.submission_song_id === songId).length;
+  const top = Math.max(0, ...submission.candidates.map((song) => tally(song.id)));
+  const leaders = submission.candidates.filter((song) => tally(song.id) === top);
+
+  async function run(action: () => PromiseLike<{ error: { message: string } | null }>, success: string) {
+    setBusy(true);
+    setFeedback(null);
+    const { error } = await action();
+    setBusy(false);
+    if (error) return setFeedback({ tone: 'danger', text: error.message });
+    setFeedback({ tone: 'success', text: success });
+    await onChanged();
+  }
+
+  const chooseMode = (next: preselection_mode_enum) => {
+    if (next === mode) return;
+    if (mode === 'hub' && votes.length && !window.confirm('Zmiana na preselekcję zewnętrzną usunie oddane głosy. Kontynuować?')) return;
+    void run(() => supabase.rpc('set_preselection_mode', { p_submission_id: submission.id, p_mode: next }),
+      next === 'hub' ? 'Głosowanie w hubie otwarte — inni uczestnicy mogą głosować w zakładce „Preselekcje”.' : 'Wybrano preselekcję zewnętrzną — wpisz wyniki i zamknij preselekcję.');
+  };
+
+  function closeHub() {
+    if (leaders.length > 1 && !tieWinner) return setFeedback({ tone: 'warning', text: 'Remis na 1. miejscu — wskaż zwycięzcę.' });
+    if (!window.confirm('Zamknąć preselekcję? Głosowanie się zakończy, a wyniki staną się publiczne.')) return;
+    void run(() => supabase.rpc('close_preselection', { p_submission_id: submission.id, p_winner: leaders.length > 1 ? tieWinner ?? undefined : undefined }),
+      'Preselekcja zamknięta. Teraz zgłoś jej zwycięzcę.');
+  }
+
+  function closeExternal() {
+    const rows = submission.candidates.map((song) => ({
+      id: song.id,
+      place: Number(results[song.id]?.place),
+      points: results[song.id]?.points?.trim() ? Number(results[song.id].points.replace(',', '.')) : null,
+    }));
+    if (rows.some((row) => !Number.isInteger(row.place) || row.place < 1)) return setFeedback({ tone: 'warning', text: 'Podaj miejsce każdej kandydatki.' });
+    if (rows.some((row) => row.points != null && Number.isNaN(row.points))) return setFeedback({ tone: 'warning', text: 'Punkty muszą być liczbą.' });
+    if (rows.filter((row) => row.place === 1).length !== 1) return setFeedback({ tone: 'warning', text: 'Dokładnie jedna kandydatka musi zająć 1. miejsce.' });
+    if (!window.confirm('Zapisać wyniki i zamknąć preselekcję? Wyników nie będzie można zmienić.')) return;
+    void run(() => supabase.rpc('close_preselection', { p_submission_id: submission.id, p_results: rows }), 'Preselekcja zamknięta. Teraz zgłoś jej zwycięzcę.');
+  }
+
+  const submitWinner = () => void run(() => supabase.rpc('submit_preselection_winner', { p_parent_id: submission.id }),
+    'Zwycięzca zgłoszony — czeka na akceptację organizatorów.');
+
+  async function withdrawWinner() {
+    if (!winner || !window.confirm('Wycofać zgłoszenie zwycięzcy?')) return;
+    await run(() => supabase.from('submissions').update({ status: 'withdrawn' }).eq('id', winner.id), 'Zgłoszenie zwycięzcy wycofane.');
+  }
+
+  return (
+    <div className="space-y-3 rounded-xl border border-violet-400/25 bg-violet-500/5 p-4">
+      <h3 className="font-bold text-white">Twoja preselekcja{submission.preselection_name ? ` — ${submission.preselection_name}` : ''}</h3>
+
+      {!closed && (
+        <div className="space-y-2">
+          <p className="text-xs text-slate-400">Jak chcesz ją przeprowadzić?</p>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Sposób przeprowadzenia preselekcji">
+            {([['hub', 'Głosowanie w hubie'], ['external', 'Preselekcja zewnętrzna']] as const).map(([value, label]) => (
+              <button key={value} type="button" role="radio" aria-checked={mode === value} disabled={busy} onClick={() => chooseMode(value)}
+                className={`rounded-xl border px-3 py-2 text-xs font-bold ${mode === value ? 'border-violet-400/40 bg-violet-500/20 text-violet-100' : 'border-white/10 text-slate-300'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {mode === 'hub' && <p className="text-xs text-slate-400">Pozostali uczestnicy głosują w zakładce „Preselekcje” (1 głos na osobę). Ty widzisz wyniki na bieżąco.</p>}
+          {mode === 'external' && <p className="text-xs text-slate-400">Przeprowadź preselekcję poza hubem i wpisz tutaj jej wyniki.</p>}
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        {submission.candidates.map((song) => (
+          <div key={song.id} className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${closed && song.preselection_place === 1 ? 'border border-emerald-400/30 bg-emerald-500/10' : 'bg-white/[0.04]'}`}>
+            {closed && <span className="w-6 text-right font-bold text-slate-400">{song.preselection_place}.</span>}
+            <span className="min-w-0 flex-1 truncate"><span className="font-semibold text-white">{song.title}</span> <span className="text-slate-400">— <ArtistLinks artists={song.artists} fallback="?" /></span></span>
+            {closed ? (
+              <>
+                {song.preselection_points != null && <span className="font-bold text-cyan-100">{song.preselection_points} {mode === 'hub' ? 'gł.' : 'pkt'}</span>}
+                {song.preselection_place === 1 && <Trophy className="h-4 w-4 text-amber-300" aria-label="Zwyciężczyni" />}
+              </>
+            ) : mode === 'hub' ? (
+              <>
+                <span className="font-bold text-cyan-100">{tally(song.id)} gł.</span>
+                {leaders.length > 1 && leaders.some((item) => item.id === song.id) && (
+                  <label className="flex items-center gap-1 text-xs text-amber-200">
+                    <input type="radio" name={`tie-${submission.id}`} checked={tieWinner === song.id} onChange={() => setTieWinner(song.id)} /> zwycięzca remisu
+                  </label>
+                )}
+              </>
+            ) : mode === 'external' ? (
+              <>
+                <input type="number" min="1" placeholder="Miejsce" aria-label={`Miejsce: ${song.title}`} value={results[song.id]?.place ?? ''}
+                  onChange={(event) => setResults({ ...results, [song.id]: { place: event.target.value, points: results[song.id]?.points ?? '' } })}
+                  className={`w-24 ${inputClass} py-1 text-xs`} />
+                <input inputMode="decimal" placeholder="Punkty (opc.)" aria-label={`Punkty: ${song.title}`} value={results[song.id]?.points ?? ''}
+                  onChange={(event) => setResults({ ...results, [song.id]: { place: results[song.id]?.place ?? '', points: event.target.value } })}
+                  className={`w-28 ${inputClass} py-1 text-xs`} />
+              </>
+            ) : null}
+          </div>
+        ))}
+      </div>
+
+      <FeedbackNotice feedback={feedback} />
+
+      {!closed && mode === 'hub' && (
+        <button type="button" disabled={busy} onClick={closeHub} className={buttonClass.accent}>Zamknij preselekcję i ogłoś zwycięzcę</button>
+      )}
+      {!closed && mode === 'external' && (
+        <button type="button" disabled={busy} onClick={closeExternal} className={buttonClass.accent}>Zapisz wyniki i zamknij preselekcję</button>
+      )}
+
+      {closed && winnerSong && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
+          {!winner || winner.status === 'rejected' || winner.status === 'withdrawn' ? (
+            <>
+              {winner?.status === 'rejected' && <span className="text-xs text-rose-300">Poprzednie zgłoszenie zwycięzcy zostało odrzucone.</span>}
+              <button type="button" disabled={busy || !stageOpen} onClick={submitWinner} className={buttonClass.primary}>Zgłoś zwycięzcę preselekcji</button>
+              {!stageOpen && <span className="text-xs text-slate-400">Etap zgłoszeń w tej edycji już się zakończył.</span>}
+            </>
+          ) : (
+            <>
+              <span className="text-sm text-slate-200">
+                Zgłoszenie zwycięzcy „{winnerSong.title}”: <strong className={winner.status === 'accepted' ? 'text-emerald-200' : 'text-amber-200'}>{ENTRY_STATUS_LABELS[winner.status]}</strong>
+                {winner.status === 'accepted' && ' — piosenka jest oficjalnie w konkursie.'}
+              </span>
+              {winner.status === 'submitted' && <button type="button" disabled={busy} onClick={() => void withdrawWinner()} className={buttonClass.danger}>Wycofaj</button>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

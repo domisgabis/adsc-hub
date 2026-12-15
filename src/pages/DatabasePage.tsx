@@ -10,6 +10,7 @@ import { editionName, errorMessage, SONG_ROLE_LABELS, youtubeAtTimestamp } from 
 import { inputClass } from '../lib/styles';
 import { Card, Flag, Notice, Tabs } from '../components/ui';
 import { ArtistLinks, EditionLink, ParticipantBadge, SongLink } from '../components/links';
+import { ArtistAvatar } from '../components/ArtistAvatar';
 import type { artist_aliases, artists, countries, editions, entry_songs } from '../types/database';
 
 type Tab = 'artists' | 'songs' | 'participants';
@@ -111,6 +112,7 @@ function ArtistsBrowser() {
             className="rounded-xl border border-white/10 bg-white/[0.03] p-3 transition hover:border-cyan-400/40 hover:bg-white/[0.07]">
             <div className="flex items-center justify-between gap-3">
               <span className="flex min-w-0 items-center gap-2">
+                <ArtistAvatar url={artist.image_url} name={artist.canonical_name} className="h-9 w-9" />
                 {artist.country && <Flag country={artist.country} className="h-3.5 w-5" />}
                 <span className="truncate font-bold text-white">{artist.canonical_name}</span>
               </span>
@@ -149,14 +151,14 @@ function SongsBrowser() {
         const { data: songs, error: songsError } = await songQuery;
         if (songsError) throw songsError;
         const songList = songs ?? [];
-        const entryIds = Array.from(new Set(songList.map((song) => song.entry_id)));
+        const entryIds = Array.from(new Set(songList.flatMap((song) => (song.entry_id != null ? [song.entry_id] : []))));
         const { data: entryRows } = entryIds.length ? await supabase.from('entries').select('*').in('id', entryIds) : { data: [] };
         const [views, artistRefs] = await Promise.all([buildEntryViews(entryRows ?? []), loadArtistRefsForSongs(songList.map((song) => song.id))]);
         const editionMap = await loadEditionsMap(views.map((entry) => entry.edition_id));
         if (cancelled) return;
         const entryMap = new Map(views.map((entry) => [entry.id, entry]));
         setRows(songList.map((song) => {
-          const entry = entryMap.get(song.entry_id);
+          const entry = song.entry_id != null ? entryMap.get(song.entry_id) : undefined;
           return {
             song,
             artists: artistRefs.get(song.id) ?? [],

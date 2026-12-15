@@ -22,7 +22,7 @@ async function loadSongOfDay(): Promise<SongOfDay | null> {
   const { data: songId, error } = await supabase.rpc('get_song_of_the_day');
   if (error || songId == null) return null;
   const { data: song } = await supabase.from('entry_songs').select('*').eq('id', songId).maybeSingle();
-  if (!song) return null;
+  if (!song || song.entry_id == null) return null;
   const { data: entry } = await supabase.from('entries').select('*').eq('id', song.entry_id).maybeSingle();
   if (!entry) return null;
   const [view] = await buildEntryViews([entry]);
@@ -56,7 +56,7 @@ export function HomePage() {
       const base = `/editions/${current.id}`;
       const [{ data: heatRows }, { data: myEntry }, { data: rankings }, { data: odds }] = await Promise.all([
         supabase.from('heats').select('*').eq('edition_id', current.id).order('heat_number'),
-        supabase.from('entries').select('*').eq('edition_id', current.id).eq('user_id', user.id).maybeSingle(),
+        supabase.from('submissions').select('*').eq('edition_id', current.id).eq('user_id', user.id).neq('kind', 'preselection_winner').maybeSingle(),
         supabase.from('user_rankings').select('id,scope,heat_id').eq('edition_id', current.id).eq('user_id', user.id),
         supabase.from('bookmaker_odds').select('id').eq('edition_id', current.id).eq('voter_user_id', user.id).limit(1),
       ]);

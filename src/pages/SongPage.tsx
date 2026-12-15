@@ -6,9 +6,10 @@ import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
 import {
-  buildEntryViews, entryArtistRefs, loadArtistRefsForSongs, loadCountries, loadEditionsMap, loadProfileNames,
+  buildEntryViews, loadArtistRefsForSongs, loadCountries, loadEditionsMap, loadProfileNames,
   type ArtistRef, type EntryView,
 } from '../lib/data';
+import { buildSubmissionViews, type SubmissionSongView, type SubmissionView } from '../lib/submissions';
 import { editionName, errorMessage, youtubeId } from '../lib/format';
 import { computeHeatStandings, entriesForHeat, loadEditionResultsData, type HeatStandings, type MatrixColumn, type StandingRow } from '../lib/results';
 import { Card, Flag, Loading, Notice } from '../components/ui';
@@ -19,16 +20,17 @@ type StageResult = { standings: HeatStandings; row: StandingRow; published: bool
 
 type ContestSection = { kind: 'contest'; song: entry_songs; entry: EntryView; edition: editions; stages: StageResult[] };
 
-type PreselectionCandidate = { song: entry_songs; votes: number; place: number; winner: boolean };
 type PreselectionSection = {
   kind: 'preselection';
-  song: entry_songs;
-  entry: EntryView;
+  /** Ta piosenka jako kandydatka tej preselekcji. */
+  candidate: SubmissionSongView;
+  submission: SubmissionView;
   edition: editions;
-  /** null = wyniki jeszcze ukryte (trwa głosowanie). */
-  candidates: PreselectionCandidate[] | null;
+  /** Kraje, które głosowały na tę piosenkę (tylko głosowanie w hubie). */
   voters: countries[];
 };
+
+type Participant = Pick<EntryView, 'user_id' | 'country' | 'country_id' | 'displayName'>;
 
 type PageData = {
   song: entry_songs;
@@ -66,9 +68,8 @@ async function findOccurrences(song: entry_songs, artists: ArtistRef[]): Promise
 
 export function SongPage() {
   const { id } = useParams();
-  const { user, profile } = useAuthAndProfile();
+  const { profile } = useAuthAndProfile();
   const isAdmin = can.seeLiveVotes(profile?.role);
-  const userId = user?.id ?? null;
   const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,33 +85,44 @@ export function SongPage() {
       const artists = (await loadArtistRefsForSongs([song.id])).get(song.id) ?? [];
 
       const occurrences = await findOccurrences(song, artists);
-      const { data: entryRows } = await supabase.from('entries').select('*').in('id', Array.from(new Set(occurrences.map((row) => row.entry_id))));
-      const [entryViews, editionMap] = await Promise.all([
+      const entryIds = Array.from(new Set(occurrences.flatMap((row) => (row.entry_id != null ? [row.entry_id] : []))));
+      const [{ data: entryRows }, { data: candidateRows }] = await Promise.all([
+        entryIds.length ? supabase.from('entries').select('*').in('id', entryIds) : Promise.resolve({ data: [] }),
+        supabase.from('submission_songs').select('submission_id').in('song_id', occurrences.map((row) => row.id)).eq('song_role', 'preselection_candidate'),
+      ]);
+      const submissionIds = Array.from(new Set((candidateRows ?? []).map((row) => row.submission_id)));
+      const { data: submissionRows } = submissionIds.length
+        ? await supabase.from('submissions').select('*').in('id', submissionIds).eq('kind', 'preselection').not('preselection_closed_at', 'is', null)
+        : { data: [] };
+      const [entryViews, submissionViews, editionMap] = await Promise.all([
         buildEntryViews(entryRows ?? []),
-        loadEditionsMap(Array.from(new Set((entryRows ?? []).map((row) => row.edition_id)))),
+        buildSubmissionViews(submissionRows ?? []),
+        loadEditionsMap([...(entryRows ?? []).map((row) => row.edition_id), ...(submissionRows ?? []).map((row) => row.edition_id)]),
       ]);
       const entryById = new Map(entryViews.map((entry) => [entry.id, entry]));
+      const occurrenceIds = new Set(occurrences.map((row) => row.id));
 
       const contests: ContestSection[] = [];
-      const preselections: PreselectionSection[] = [];
       for (const occurrence of occurrences) {
-        const entry = entryById.get(occurrence.entry_id);
+        const entry = occurrence.entry_id != null ? entryById.get(occurrence.entry_id) : undefined;
         const edition = entry ? editionMap.get(entry.edition_id) : undefined;
-        if (!entry || !edition) continue;
+        if (!entry || !edition || !occurrence.is_approved_for_edition || entry.status !== 'accepted') continue;
         const view = { ...entry, song: occurrence };
-        if (entry.selection_type === 'preselection' && occurrence.song_role !== 'backup') {
-          preselections.push(await loadPreselection(occurrence, view, edition, isAdmin || entry.user_id === userId));
-        }
-        if (occurrence.is_approved_for_edition && entry.status === 'accepted') {
-          contests.push({ kind: 'contest', song: occurrence, entry: view, edition, stages: await loadStages(view, edition, isAdmin) });
-        }
+        contests.push({ kind: 'contest', song: occurrence, entry: view, edition, stages: await loadStages(view, edition, isAdmin) });
+      }
+      const preselections: PreselectionSection[] = [];
+      for (const submission of submissionViews) {
+        const edition = editionMap.get(submission.edition_id);
+        const candidate = submission.candidates.find((item) => item.song_id != null && occurrenceIds.has(item.song_id));
+        if (!edition || !candidate) continue;
+        preselections.push({ kind: 'preselection', candidate, submission, edition, voters: await loadPreselectionVoters(submission, candidate) });
       }
       const byEdition = (a: { edition: editions }, b: { edition: editions }) => b.edition.edition_number - a.edition.edition_number;
       setData({ song, artists, contests: contests.sort(byEdition), preselections: preselections.sort(byEdition) });
     } catch (loadError) {
       setError(errorMessage(loadError));
     }
-  }, [id, isAdmin, userId]);
+  }, [id, isAdmin]);
 
   useLoad(load);
 
@@ -162,7 +174,7 @@ export function SongPage() {
       </section>
 
       {contests.map((section) => <ContestBlock key={`c-${section.song.id}`} section={section} />)}
-      {preselections.map((section) => <PreselectionBlock key={`p-${section.song.id}`} section={section} />)}
+      {preselections.map((section) => <PreselectionBlock key={`p-${section.candidate.id}`} section={section} />)}
       {!contests.length && !preselections.length && (
         <Card><p className="text-sm text-slate-400">Ta piosenka nie wzięła jeszcze udziału w konkursie ani w preselekcjach.</p></Card>
       )}
@@ -186,29 +198,17 @@ async function loadStages(entry: EntryView, edition: editions, isAdmin: boolean)
     .sort((a, b) => Number(b.standings.heat.is_final) - Number(a.standings.heat.is_final));
 }
 
-async function loadPreselection(song: entry_songs, entry: EntryView, edition: editions, privileged: boolean): Promise<PreselectionSection> {
-  const base = { kind: 'preselection' as const, song, entry, edition };
-  if (edition.status === 'submissions_open' && !privileged) return { ...base, candidates: null, voters: [] };
-  const { data: votes } = await supabase.from('preselection_votes').select('*').eq('entry_id', entry.id);
-  const tally = new Map<number, number>();
-  for (const vote of votes ?? []) tally.set(vote.song_id, (tally.get(vote.song_id) ?? 0) + vote.points);
-  const isWinner = (item: entry_songs) => item.is_approved_for_edition || item.song_role === 'primary';
-  const candidates = entry.songs
-    .filter((item) => item.song_role !== 'backup')
-    .map((item) => ({ song: item, votes: tally.get(item.id) ?? 0, winner: isWinner(item), place: 0 }))
-    .sort((a, b) => Number(b.winner) - Number(a.winner) || b.votes - a.votes || a.song.title.localeCompare(b.song.title, 'pl'));
-  candidates.forEach((candidate, index) => { candidate.place = index + 1; });
-
-  const voterIds = (votes ?? []).filter((vote) => vote.song_id === song.id).map((vote) => vote.voter_user_id);
-  const profiles = await loadProfileNames(voterIds);
+async function loadPreselectionVoters(submission: SubmissionView, candidate: SubmissionSongView): Promise<countries[]> {
+  if (submission.preselection_mode !== 'hub') return [];
+  const { data: votes } = await supabase.from('preselection_votes').select('voter_user_id').eq('submission_song_id', candidate.id);
+  const profiles = await loadProfileNames((votes ?? []).map((vote) => vote.voter_user_id));
   const countryIds = Array.from(profiles.values()).map((item) => item.country_id).filter((value): value is number => value != null);
   const countryMap = countryIds.length ? await loadCountries(countryIds) : new Map<number, countries>();
-  const voters = countryIds.map((countryId) => countryMap.get(countryId)).filter((item): item is countries => !!item)
+  return countryIds.map((countryId) => countryMap.get(countryId)).filter((item): item is countries => !!item)
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-  return { ...base, candidates, voters };
 }
 
-function SectionHeader({ edition, entry, subtitle }: { edition: editions; entry: EntryView; subtitle?: ReactNode }) {
+function SectionHeader({ edition, entry, subtitle }: { edition: editions; entry: Participant; subtitle?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/10 pb-3">
       <div>
@@ -299,52 +299,51 @@ function PointsFrom({ title, columns, row }: { title: string; columns: MatrixCol
 }
 
 function PreselectionBlock({ section }: { section: PreselectionSection }) {
-  const { song, entry, edition, candidates, voters } = section;
-  const name = entry.preselection_name || `Preselekcja ${entry.country?.name ?? ''}`.trim();
-  const mine = candidates?.find((item) => item.song.id === song.id);
+  const { candidate, submission, edition, voters } = section;
+  const name = submission.preselection_name || `Preselekcja ${submission.country?.name ?? ''}`.trim();
+  const hub = submission.preselection_mode === 'hub';
+  const pointsLabel = hub ? 'gł.' : 'pkt';
+  const won = candidate.preselection_place === 1;
   return (
     <section className="adsc-card space-y-4 rounded-2xl p-5">
-      <SectionHeader edition={edition} entry={entry} subtitle={<span className="font-semibold text-violet-200">{name}</span>} />
-      {!candidates || !mine ? (
-        <p className="text-sm text-slate-400">Wyniki preselekcji będą widoczne po zamknięciu głosowania.</p>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Stat label="Miejsce" value={`${mine.place}.`} highlight />
-            <Stat label="Głosy" value={mine.votes} />
-            <Stat label="Kandydatek" value={candidates.length} />
-            <Stat label="Wynik" value={mine.winner ? 'Zwycięstwo' : 'Odpadła'} />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Głosy od</h4>
-            {voters.length ? (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {voters.map((country, index) => (
-                  <span key={`${country.id}-${index}`} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-200" title={country.name}>
-                    <Flag country={country} className="h-3 w-4" /> <span className="text-slate-400">{country.code}</span>
-                  </span>
-                ))}
-              </div>
-            ) : <p className="mt-1 text-xs text-slate-500">Brak głosów.</p>}
-          </div>
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Stawka preselekcji</h4>
-            <ol className="mt-2 space-y-1">
-              {candidates.map((item) => (
-                <li key={item.song.id} className={`flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm ${item.song.id === song.id ? 'border border-cyan-400/30 bg-cyan-500/10' : 'bg-white/[0.03]'}`}>
-                  <span className="w-6 text-right font-bold text-slate-400">{item.place}.</span>
-                  <span className="min-w-0 flex-1 truncate">
-                    <SongLink songId={item.song.id} className="font-semibold text-white">{item.song.title}</SongLink>
-                    <span className="text-slate-400"> — <ArtistLinks artists={entryArtistRefs(entry, item.song)} fallback="?" /></span>
-                  </span>
-                  {item.winner && <Trophy className="h-4 w-4 shrink-0 text-amber-300" aria-label="Zwyciężczyni" />}
-                  <span className="shrink-0 font-bold text-cyan-100">{item.votes} gł.</span>
-                </li>
+      <SectionHeader edition={edition} entry={submission}
+        subtitle={<><span className="font-semibold text-violet-200">{name}</span> <span className="text-xs">• {hub ? 'głosowanie w hubie' : 'preselekcja zewnętrzna'}</span></>} />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat label="Miejsce" value={candidate.preselection_place ? `${candidate.preselection_place}.` : '—'} highlight />
+        <Stat label={hub ? 'Głosy' : 'Punkty'} value={candidate.preselection_points ?? '—'} />
+        <Stat label="Kandydatek" value={submission.candidates.length} />
+        <Stat label="Wynik" value={won ? 'Zwycięstwo' : 'Odpadła'} />
+      </div>
+      {hub && (
+        <div>
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Głosy od</h4>
+          {voters.length ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {voters.map((country, index) => (
+                <span key={`${country.id}-${index}`} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-200" title={country.name}>
+                  <Flag country={country} className="h-3 w-4" /> <span className="text-slate-400">{country.code}</span>
+                </span>
               ))}
-            </ol>
-          </div>
-        </>
+            </div>
+          ) : <p className="mt-1 text-xs text-slate-500">Brak głosów.</p>}
+        </div>
       )}
+      <div>
+        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Stawka preselekcji</h4>
+        <ol className="mt-2 space-y-1">
+          {submission.candidates.map((item) => (
+            <li key={item.id} className={`flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm ${item.id === candidate.id ? 'border border-cyan-400/30 bg-cyan-500/10' : 'bg-white/[0.03]'}`}>
+              <span className="w-6 text-right font-bold text-slate-400">{item.preselection_place ?? '—'}.</span>
+              <span className="min-w-0 flex-1 truncate">
+                {item.song_id ? <SongLink songId={item.song_id} className="font-semibold text-white">{item.title}</SongLink> : <span className="font-semibold text-white">{item.title}</span>}
+                <span className="text-slate-400"> — <ArtistLinks artists={item.artists} fallback="?" /></span>
+              </span>
+              {item.preselection_place === 1 && <Trophy className="h-4 w-4 shrink-0 text-amber-300" aria-label="Zwyciężczyni" />}
+              {item.preselection_points != null && <span className="shrink-0 font-bold text-cyan-100">{item.preselection_points} {pointsLabel}</span>}
+            </li>
+          ))}
+        </ol>
+      </div>
     </section>
   );
 }

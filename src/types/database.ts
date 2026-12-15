@@ -52,6 +52,12 @@ export type entry_status_enum =
 
 export type song_role_enum = 'primary' | 'backup' | 'preselection_candidate';
 
+/** Rodzaj zgłoszenia: wybór wewnętrzny, preselekcja, zgłoszenie zwycięzcy preselekcji. */
+export type submission_kind_enum = 'internal' | 'preselection' | 'preselection_winner';
+
+/** Sposób przeprowadzenia preselekcji: głosowanie w hubie albo wyniki z zewnątrz. */
+export type preselection_mode_enum = 'hub' | 'external';
+
 export type ranking_scope_enum = 'edition' | 'heat' | 'final';
 
 export type vote_bucket_enum =
@@ -112,6 +118,8 @@ export interface artists {
   canonical_name: string;
   /** Kraj pochodzenia artysty; NULL = nieznany. */
   country_id: number | null;
+  /** Link (https) do zdjęcia artysty w zewnętrznym serwisie. */
+  image_url: string | null;
   created_at: string;
 }
 
@@ -196,9 +204,13 @@ export interface entries {
   created_at: string;
 }
 
+/**
+ * Prawdziwa piosenka: piosenka entry albo (entry_id = NULL) kandydatka
+ * zamkniętej preselekcji.
+ */
 export interface entry_songs {
   id: number;
-  entry_id: number;
+  entry_id: number | null;
   title: string;
   youtube_url: string;
   spotify_url: string | null;
@@ -215,10 +227,53 @@ export interface song_artists {
   artist_order: number;
 }
 
+/** Zgłoszenie uczestnika (osobno od entries — entry powstaje po akceptacji). */
+export interface submissions {
+  id: number;
+  edition_id: number;
+  user_id: string | null;
+  country_id: number;
+  kind: submission_kind_enum;
+  status: entry_status_enum;
+  preselection_name: string | null;
+  preselection_mode: preselection_mode_enum | null;
+  preselection_closed_at: string | null;
+  /** Dla zgłoszenia zwycięzcy: preselekcja, z której pochodzi. */
+  parent_submission_id: number | null;
+  /** Entry utworzone po akceptacji. */
+  entry_id: number | null;
+  submitted_at: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface submission_songs {
+  id: number;
+  submission_id: number;
+  title: string;
+  youtube_url: string;
+  spotify_url: string | null;
+  recap_timestamp_sec: number | null;
+  song_role: song_role_enum;
+  backup_priority: number | null;
+  preselection_place: number | null;
+  preselection_points: number | null;
+  /** Prawdziwa piosenka (entry_songs), jeśli ta piosenka zgłoszenia nią się stała. */
+  song_id: number | null;
+  created_at: string;
+}
+
+export interface submission_song_artists {
+  submission_song_id: number;
+  artist_id: number;
+  artist_order: number;
+}
+
 export interface preselection_votes {
   id: number;
-  entry_id: number;
-  song_id: number;
+  submission_id: number;
+  submission_song_id: number;
   voter_user_id: string;
   points: number;
   created_at: string;
@@ -359,6 +414,9 @@ export interface Database {
       entry_songs: TableDef<entry_songs>;
       song_artists: TableDef<song_artists>;
       preselection_votes: TableDef<preselection_votes>;
+      submissions: TableDef<submissions>;
+      submission_songs: TableDef<submission_songs>;
+      submission_song_artists: TableDef<submission_song_artists>;
       user_rankings: TableDef<user_rankings>;
       user_ranking_items: TableDef<user_ranking_items>;
       votes: TableDef<votes>;
@@ -412,6 +470,30 @@ export interface Database {
         Args: Record<string, never>;
         Returns: number | null;
       };
+      review_submission: {
+        Args: { p_submission_id: number; p_status: entry_status_enum };
+        Returns: undefined;
+      };
+      set_preselection_mode: {
+        Args: { p_submission_id: number; p_mode: preselection_mode_enum };
+        Returns: undefined;
+      };
+      close_preselection: {
+        Args: { p_submission_id: number; p_results?: Json; p_winner?: number };
+        Returns: undefined;
+      };
+      submit_preselection_winner: {
+        Args: { p_parent_id: number };
+        Returns: number;
+      };
+      substitute_backup_song: {
+        Args: { p_entry_id: number; p_backup_id: number };
+        Returns: number;
+      };
+      merge_artists: {
+        Args: { p_source: number; p_target: number; p_keep_name_as_alias?: boolean };
+        Returns: undefined;
+      };
       admin_reset_user_password: {
         Args: { p_user_id: string };
         Returns: Array<{ email: string; password: string }>;
@@ -424,6 +506,8 @@ export interface Database {
       selection_type_enum: selection_type_enum;
       entry_status_enum: entry_status_enum;
       song_role_enum: song_role_enum;
+      submission_kind_enum: submission_kind_enum;
+      preselection_mode_enum: preselection_mode_enum;
       ranking_scope_enum: ranking_scope_enum;
       vote_bucket_enum: vote_bucket_enum;
       dsq_stage_enum: dsq_stage_enum;

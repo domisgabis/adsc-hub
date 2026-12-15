@@ -14,8 +14,6 @@ export const can = {
   manageEditions: (role: Role) => role === 'admin' || role === 'deputy_admin',
   /** Podgląd głosów w trakcie głosowania. */
   seeLiveVotes: (role: Role) => role === 'admin',
-  /** Podgląd szczegółów głosów po publikacji wyników. */
-  seePublishedVotes: (role: Role) => role === 'admin' || role === 'deputy_admin',
   moderateDatabase: (role: Role) => role === 'admin' || role === 'deputy_admin' || role === 'moderator',
   technical: (role: Role) => role === 'admin' || role === 'technician',
   broadcast: (role: Role) => role === 'admin',
@@ -30,13 +28,7 @@ export interface ManagementLink {
 export function managementMenu(role: Role): ManagementLink[] {
   const links: ManagementLink[] = [];
   if (can.manageUsers(role)) links.push({ to: '/management/users', label: 'Użytkownicy' });
-  if (can.manageEditions(role)) links.push({ to: '/management/editions', label: 'Edycje i zgłoszenia' });
-  if (can.seePublishedVotes(role)) {
-    links.push({
-      to: '/management/votes',
-      label: can.seeLiveVotes(role) ? 'Podgląd głosów / Show / MP4' : 'Podgląd opublikowanych głosów',
-    });
-  }
+  if (can.manageEditions(role)) links.push({ to: '/management/submissions', label: 'Zgłoszenia' });
   if (can.moderateDatabase(role)) links.push({ to: '/management/moderation', label: 'Moderacja bazy' });
   if (can.technical(role)) links.push({ to: '/management/technical', label: 'Narzędzia techniczne' });
   return links;
