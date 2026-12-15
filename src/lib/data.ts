@@ -201,11 +201,12 @@ export function banScopeLabel(profile: BanInfo, editionName: (n: number) => stri
 }
 
 /** Wynik zgłoszenia w skrócie: DSQ, DNF, finał, NQ albo status zgłoszenia. */
-export function entryOutcome(entry: EntryView): { label: string; className: string } {
+export function entryOutcome(entry: EntryView, isWinner = false): { label: string; className: string } {
   if (entry.is_dsq) return { label: 'DSQ', className: 'bg-rose-500/20 text-rose-200' };
   if (entry.is_dnf) return { label: 'DNF', className: 'bg-slate-500/25 text-slate-200' };
   if (entry.status === 'accepted') {
-    if (entry.is_host_entry) return { label: 'Host • finał', className: 'bg-amber-500/15 text-amber-200' };
+    if (isWinner) return { label: 'Zwycięzca', className: 'bg-gradient-to-r from-amber-400/30 to-yellow-300/25 text-amber-100 ring-1 ring-amber-300/40' };
+    if (entry.is_host_entry) return { label: 'Host', className: 'bg-amber-500/15 text-amber-200' };
     if (entry.qualified_to_final) return { label: 'Finał', className: 'bg-emerald-500/15 text-emerald-200' };
     if (entry.qualified_to_final === false) return { label: 'NQ', className: 'bg-white/10 text-slate-300' };
   }

@@ -9,6 +9,7 @@ import { editionName, formatDateTime, ROLE_LABELS, roleLabel } from '../lib/form
 import { buttonClass, inputClass, selectClass } from '../lib/styles';
 import { Card, Flag, FeedbackNotice, Loading, Modal, type Feedback } from '../components/ui';
 import { EntryHistory } from '../components/EntryHistory';
+import { loadWinnersForEntries } from '../lib/results';
 import { SYSTEM_ROLE_VALUES, type countries, type editions, type invites, type profiles, type UserRole } from '../types/database';
 
 type ProfileRow = profiles & { country: countries | null };
@@ -172,6 +173,7 @@ export function UserDetailPage() {
   const [takenCountries, setTakenCountries] = useState<Set<number>>(new Set());
   const [entryList, setEntryList] = useState<EntryView[]>([]);
   const [editionMap, setEditionMap] = useState<Map<number, editions>>(new Map());
+  const [winnerIds, setWinnerIds] = useState<Set<number> | undefined>(undefined);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [draft, setDraft] = useState({ display_name: '', banned_until: '', ban_reason: '', ban_permanent: false });
   const [credentials, setCredentials] = useState<{ email: string; password: string } | null>(null);
@@ -201,6 +203,9 @@ export function UserDetailPage() {
       const map = await loadEditionsMap(views.map((entry) => entry.edition_id));
       setEditionMap(map);
       setEntryList(views.sort((a, b) => (map.get(b.edition_id)?.edition_number ?? 0) - (map.get(a.edition_id)?.edition_number ?? 0)));
+      // Zwycięzców liczymy osobno (wyniki finałów) — historia pokazuje się od razu.
+      setWinnerIds(undefined);
+      setWinnerIds(await loadWinnersForEntries(views, map));
     })();
   }, [userId]);
 
@@ -358,7 +363,7 @@ export function UserDetailPage() {
       <Card>
         <h2 className="font-bold text-white">Zgłoszenia i historia</h2>
         <div className="mt-3">
-          <EntryHistory entries={entryList} editionMap={editionMap} manageLinks />
+          <EntryHistory entries={entryList} editionMap={editionMap} winnerEntryIds={winnerIds} manageLinks />
         </div>
       </Card>
     </div>

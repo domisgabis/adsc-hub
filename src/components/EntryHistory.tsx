@@ -8,9 +8,11 @@ import { EditionLink, ParticipantBadge, SongCredit } from './links';
  * Lista zgłoszeń (historia uczestnika / kraju). Każdy element — edycja,
  * artyści, piosenka, kraj — prowadzi do swojej podstrony.
  */
-export function EntryHistory({ entries, editionMap, showParticipant = false, manageLinks = false, emptyText = 'Brak zgłoszeń.' }: {
+export function EntryHistory({ entries, editionMap, winnerEntryIds, showParticipant = false, manageLinks = false, emptyText = 'Brak zgłoszeń.' }: {
   entries: EntryView[];
   editionMap: Map<number, editions>;
+  /** Wpisy, które wygrały edycję (etykieta „Zwycięzca”). */
+  winnerEntryIds?: Set<number>;
   showParticipant?: boolean;
   manageLinks?: boolean;
   emptyText?: string;
@@ -21,7 +23,7 @@ export function EntryHistory({ entries, editionMap, showParticipant = false, man
     <div className="space-y-2">
       {sorted.map((entry) => {
         const edition = editionMap.get(entry.edition_id);
-        const outcome = entryOutcome(entry);
+        const outcome = entryOutcome(entry, winnerEntryIds?.has(entry.id) ?? false);
         return (
           <div key={entry.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
             <EditionLink editionId={entry.edition_id} className="w-20 shrink-0 text-sm font-bold text-white">{edition ? editionName(edition.edition_number) : '—'}</EditionLink>

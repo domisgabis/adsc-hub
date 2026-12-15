@@ -310,3 +310,43 @@ export function requiredVoters(heat: heats, edition: Pick<editions, 'host_user_i
     ];
   return Array.from(new Set(users.filter((id): id is string => Boolean(id))));
 }
+
+/**
+ * Id zwycięskich wpisów (1. miejsce w finale) dla edycji z opublikowanymi
+ * wynikami finału — do etykiety „Zwycięzca” w historii startów. Nieopublikowane
+ * finały są pomijane, żeby nie zdradzić wyniku przed ogłoszeniem.
+ */
+export async function loadWinnerEntryIds(editionList: editions[]): Promise<Set<number>> {
+  const winners = new Set<number>();
+  if (!editionList.length) return winners;
+  const { data: finals } = await supabase
+    .from('heats')
+    .select('*')
+    .in('edition_id', editionList.map((edition) => edition.id))
+    .eq('is_final', true);
+  const byId = new Map(editionList.map((edition) => [edition.id, edition]));
+  await Promise.all((finals ?? []).map(async (finalHeat) => {
+    const edition = byId.get(finalHeat.edition_id);
+    if (!edition || !(finalHeat.results_published || edition.status === 'results_published')) return;
+    try {
+      const data = await loadEditionResultsData(edition.id, [finalHeat.id]);
+      const standings = computeHeatStandings({ heat: finalHeat, edition, ...data });
+      const winner = standings.rows.find((row) => !row.excluded && row.total > 0);
+      if (winner) winners.add(winner.entry.id);
+    } catch {
+      // Brak wyniku jednej edycji nie blokuje pozostałych.
+    }
+  }));
+  return winners;
+}
+
+/** Zwycięskie wpisy spośród podanych — sprawdza tylko edycje, w których wpis był w finale. */
+export function loadWinnersForEntries(entries: EntryView[], editionMap: Map<number, editions>): Promise<Set<number>> {
+  const finalEditionIds = new Set(entries
+    .filter((entry) => entry.status === 'accepted' && (entry.qualified_to_final || entry.is_host_entry) && !entry.is_dsq && !entry.is_dnf)
+    .map((entry) => entry.edition_id));
+  const editionList = Array.from(finalEditionIds)
+    .map((editionId) => editionMap.get(editionId))
+    .filter((edition): edition is editions => Boolean(edition));
+  return loadWinnerEntryIds(editionList);
+}

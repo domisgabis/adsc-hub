@@ -3,12 +3,11 @@ import { Link } from 'react-router-dom';
 import { Ban, Bell, BellOff, Flag as FlagIcon, LogOut, Mail, Shield, Ticket } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
-import { banScopeLabel, buildEntryViews, loadCurrentEdition, loadEditionsMap, type EntryView } from '../lib/data';
+import { banScopeLabel, loadCurrentEdition } from '../lib/data';
 import { editionName, formatDateTime, roleLabel, TICKET_KIND_LABELS, TICKET_STATUS_LABELS } from '../lib/format';
 import { buttonClass, inputClass } from '../lib/styles';
 import { Card, Flag, FeedbackNotice, Notice, type Feedback } from '../components/ui';
-import { EntryHistory } from '../components/EntryHistory';
-import type { editions, support_tickets } from '../types/database';
+import type { support_tickets } from '../types/database';
 
 export function ProfilePage() {
   const { user, profile, country, refreshProfile, signOut } = useAuthAndProfile();
@@ -17,23 +16,16 @@ export function ProfilePage() {
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [accountEmail, setAccountEmail] = useState(user?.email ?? '');
   const [accountPassword, setAccountPassword] = useState('');
-  const [myEntries, setMyEntries] = useState<EntryView[]>([]);
-  const [editionMap, setEditionMap] = useState<Map<number, editions>>(new Map());
   const [currentNumber, setCurrentNumber] = useState<number | null>(null);
   const [tickets, setTickets] = useState<support_tickets[]>([]);
 
   useEffect(() => {
     if (!user) return;
     void (async () => {
-      const [{ data: entryRows }, current, { data: ticketRows }] = await Promise.all([
-        supabase.from('entries').select('*').eq('user_id', user.id),
+      const [current, { data: ticketRows }] = await Promise.all([
         loadCurrentEdition(),
         supabase.from('support_tickets').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
       ]);
-      const views = await buildEntryViews(entryRows ?? []);
-      const map = await loadEditionsMap(views.map((entry) => entry.edition_id));
-      setEditionMap(map);
-      setMyEntries(views.sort((a, b) => (map.get(b.edition_id)?.edition_number ?? 0) - (map.get(a.edition_id)?.edition_number ?? 0)));
       setCurrentNumber(current?.edition_number ?? null);
       setTickets(ticketRows ?? []);
     })();
@@ -135,13 +127,6 @@ export function ProfilePage() {
         </form>
         <FeedbackNotice feedback={feedback} />
       </section>
-
-      <Card>
-        <h2 className="font-bold text-white">Moje zgłoszenia</h2>
-        <div className="mt-3">
-          <EntryHistory entries={myEntries} editionMap={editionMap} emptyText="Nie masz jeszcze żadnych zgłoszeń." />
-        </div>
-      </Card>
 
       <Card className="space-y-3">
         <h2 className="flex items-center gap-2 font-bold text-white"><Ticket className="h-4 w-4 text-cyan-400" /> Moje zgłoszenia błędów i uwag</h2>

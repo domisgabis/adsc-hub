@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Crown, Settings2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -6,6 +6,7 @@ import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
 import { buildEntryViews, loadEditionsMap, type EntryView } from '../lib/data';
+import { loadWinnersForEntries } from '../lib/results';
 import { editionName, errorMessage, roleLabel } from '../lib/format';
 import { buttonClass } from '../lib/styles';
 import { Card, Flag, Loading, Notice } from '../components/ui';
@@ -28,6 +29,7 @@ export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
   const { profile: me } = useAuthAndProfile();
   const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [winners, setWinners] = useState<{ data: PageData; ids: Set<number> } | null>(null);
 
   const load = useCallback(async () => {
     setData(null);
@@ -68,6 +70,15 @@ export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
   }, [id, mode]);
 
   useLoad(load);
+
+  // Zwycięzców liczymy w tle (wyniki finałów) — tylko dla startów zakończonych finałem.
+  useEffect(() => {
+    if (!data) return;
+    let active = true;
+    void loadWinnersForEntries(data.entries, data.editionMap).then((ids) => { if (active) setWinners({ data, ids }); });
+    return () => { active = false; };
+  }, [data]);
+
   useReportSource(!data ? null : mode === 'user'
     ? `Profil użytkownika: ${data.profile?.display_name || 'uczestnik'}`
     : `Strona kraju: ${data.country?.name ?? '?'}`);
@@ -86,7 +97,9 @@ export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
 
   const stats = [
     ['Starty', contest.length],
-    ['Finały', decided ? `${finals}/${decided}` : finals],
+    ['Finały', decided
+      ? <>{finals}/{decided} <span className="text-sm font-semibold text-cyan-300">({Math.round((finals / decided) * 100)}%)</span></>
+      : finals],
     ['Hostowane edycje', hosted.length],
     ['DSQ', dsq],
   ] as const;
@@ -149,7 +162,7 @@ export function ParticipantPage({ mode }: { mode: 'user' | 'country' }) {
       <Card>
         <h2 className="font-bold text-white">Historia startów</h2>
         <div className="mt-3">
-          <EntryHistory entries={entries} editionMap={editionMap} showParticipant={mode === 'country' && otherUsers.length > 0} />
+          <EntryHistory entries={entries} editionMap={editionMap} winnerEntryIds={winners?.data === data ? winners.ids : undefined} showParticipant={mode === 'country' && otherUsers.length > 0} />
         </div>
       </Card>
     </div>

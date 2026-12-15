@@ -104,7 +104,7 @@ export function Navbar() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
-          <span className="hidden h-8 w-px bg-white/10 lg:block" aria-hidden="true" />
+          {/* <span className="hidden h-8 w-px bg-white/10 lg:block" aria-hidden="true" /> */}
           <ReportButton className="flex" onOpen={closeAll} />
           {profileLink('hidden sm:flex')}
           <button type="button" onClick={() => setMobileOpen((value) => !value)}
