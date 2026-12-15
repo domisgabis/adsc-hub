@@ -15,6 +15,18 @@ export function ProfilePage() {
   const [savingPref, setSavingPref] = useState(false);
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [accountEmail, setAccountEmail] = useState(user?.email ?? '');
+  // Profil i sesja wczytują się asynchronicznie (np. po odświeżeniu strony) —
+  // gdy dane konta się pojawią lub zmienią, uzupełniamy nimi formularz.
+  const [syncedName, setSyncedName] = useState(profile?.display_name);
+  const [syncedEmail, setSyncedEmail] = useState(user?.email);
+  if (profile?.display_name !== syncedName) {
+    setSyncedName(profile?.display_name);
+    setDisplayName(profile?.display_name ?? '');
+  }
+  if (user?.email !== syncedEmail) {
+    setSyncedEmail(user?.email);
+    setAccountEmail(user?.email ?? '');
+  }
   const [accountPassword, setAccountPassword] = useState('');
   const [currentNumber, setCurrentNumber] = useState<number | null>(null);
   const [tickets, setTickets] = useState<support_tickets[]>([]);

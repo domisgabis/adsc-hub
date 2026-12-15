@@ -234,18 +234,15 @@ function ContestBlock({ section }: { section: ContestSection }) {
       {(entry.is_dsq || entry.is_dnf) && (
         <Notice tone={entry.is_dsq ? 'danger' : 'info'}>{entry.is_dsq ? 'DSQ' : 'DNF'}{entry.dsq_reason ? `: ${entry.dsq_reason}` : ''}</Notice>
       )}
-      {stages.map((stage) => <StageCard key={stage.standings.heat.id} {...stage} entry={entry} />)}
+      {stages.map((stage) => <StageCard key={stage.standings.heat.id} {...stage} />)}
       {!stages.length && <p className="text-sm text-slate-400">Wyniki tej edycji nie zostały jeszcze opublikowane.</p>}
     </section>
   );
 }
 
-function StageCard({ standings, row, published, entry }: StageResult & { entry: EntryView }) {
+function StageCard({ standings, row, published }: StageResult) {
   const { heat, columns, rotwColumns, teleColumns } = standings;
-  const runningOrder = heat.is_final
-    ? entry.final_running_order ?? (entry.is_host_entry && entry.heat_id == null ? entry.running_order : null)
-    : entry.running_order;
-  const place = row.excluded ? (row.isDsq ? 'DSQ' : 'DNF') : `${row.rank}.`;
+  const place = row.excluded ? (row.isDsq ? 'DSQ' : 'DNF') : <>{row.rank}. <OutOf total={standings.rows.length} /></>;
   const juryColumns = columns.filter((column) => column.bucket !== 'rotw' && column.bucket !== 'tele');
   return (
     <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
@@ -261,12 +258,11 @@ function StageCard({ standings, row, published, entry }: StageResult & { entry: 
           </span>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Miejsce" value={place} highlight />
         <Stat label="Punkty razem" value={row.total} />
         <Stat label="Jury" value={row.jury} />
         {heat.is_final ? <Stat label="Televote" value={row.tele} /> : <Stat label="ROTW" value={row.rotw} />}
-        <Stat label="Running order" value={runningOrder != null ? `#${runningOrder}` : '—'} />
       </div>
       <PointsFrom title="Jury" columns={juryColumns} row={row} />
       {heat.is_final
@@ -313,7 +309,7 @@ function PreselectionBlock({ section }: { section: PreselectionSection }) {
       <SectionHeader edition={edition} entry={submission}
         subtitle={<><span className="font-semibold text-violet-200">{name}</span> <span className="text-xs">• {hub ? 'głosowanie w hubie' : 'preselekcja zewnętrzna'}</span></>} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Miejsce" value={candidate.preselection_place ? `${candidate.preselection_place}.` : '—'} highlight />
+        <Stat label="Miejsce" value={candidate.preselection_place ? <>{candidate.preselection_place}. <OutOf total={submission.candidates.length} /></> : '—'} highlight />
         <Stat label={hub ? 'Głosy' : 'Punkty'} value={candidate.preselection_points ?? '—'} />
         <Stat label="Kandydatek" value={submission.candidates.length} />
         <Stat label="Wynik" value={won ? 'Zwycięstwo' : 'Odpadła'} />
@@ -352,7 +348,11 @@ function PreselectionBlock({ section }: { section: PreselectionSection }) {
   );
 }
 
-function Stat({ label, value, highlight = false }: { label: string; value: string | number; highlight?: boolean }) {
+function OutOf({ total }: { total: number }) {
+  return <span className="text-sm font-semibold text-cyan-300">/{total}</span>;
+}
+
+function Stat({ label, value, highlight = false }: { label: string; value: ReactNode; highlight?: boolean }) {
   return (
     <div className={`rounded-xl border p-3 ${highlight ? 'border-cyan-400/30 bg-cyan-500/10' : 'border-white/10 bg-white/5'}`}>
       <div className="text-xs text-slate-400">{label}</div>
