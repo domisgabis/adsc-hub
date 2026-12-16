@@ -1,27 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Crown, Settings2 } from 'lucide-react';
+import { ArrowLeft, Settings2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
-import { buildEntryViews, loadEditionsMap, type EntryView } from '../lib/data';
+import { buildEntryViews, entryArtists, fetchEditionEntries, loadEditionsMap, type EntryView } from '../lib/data';
 import { loadWinnersForEntries } from '../lib/results';
 import { editionName, errorMessage, roleLabel } from '../lib/format';
 import { buttonClass } from '../lib/styles';
 import { Card, Flag, Loading, Notice } from '../components/ui';
 import { EntryHistory } from '../components/EntryHistory';
 import { AchievementShowcase } from '../components/AchievementShowcase';
-import { EditionLink } from '../components/links';
+import { EditionLink, SongLink } from '../components/links';
 import { useReportSource } from '../hooks/useReportSource';
 import type { countries, editions, profiles } from '../types/database';
+
+type TopPick = { position: number; songId: number; entry: EntryView | null };
+type RankingTop3 = { editionId: number; editionNumber: number; picks: TopPick[] };
+
+/** Top 3 z rankingu edycji bez własnego kraju (tylko zakończone edycje — reszta rankingu zostaje prywatna). */
+async function loadRankingTop3(userId: string): Promise<RankingTop3 | null> {
+  const { data: rows } = await supabase.rpc('get_ranking_top3', { p_user_id: userId });
+  if (!rows?.length) return null;
+  const { edition_id: editionId, edition_number: editionNumber } = rows[0];
+  const entries = await fetchEditionEntries(editionId);
+  const bySong = new Map(entries.flatMap((entry) => entry.songs.map((song) => [song.id, entry] as const)));
+  return { editionId, editionNumber, picks: rows.map((row) => ({ position: row.position, songId: row.song_id, entry: bySong.get(row.song_id) ?? null })) };
+}
 
 type PageData = {
   profile: profiles | null;
   country: countries | null;
   entries: EntryView[];
   editionMap: Map<number, editions>;
-  hosted: editions[];
+  top3: RankingTop3 | null;
 };
 
 /**
@@ -63,14 +76,14 @@ export function ParticipantPage() {
       ]);
       if (!country) throw new Error('Nie znaleziono kraju.');
 
-      const [{ data: entryRows, error: entriesError }, { data: hostedRows }] = await Promise.all([
-        supabase.from('entries').select('*').eq('country_id', countryId),
-        profile ? supabase.from('editions').select('*').eq('host_user_id', profile.id).order('edition_number') : Promise.resolve({ data: [] as editions[] }),
-      ]);
+      const { data: entryRows, error: entriesError } = await supabase.from('entries').select('*').eq('country_id', countryId);
       if (entriesError) throw entriesError;
       const entries = await buildEntryViews(entryRows ?? []);
-      const editionMap = await loadEditionsMap(entries.map((entry) => entry.edition_id));
-      setData({ profile: profile ?? null, country, entries, editionMap, hosted: hostedRows ?? [] });
+      const [editionMap, top3] = await Promise.all([
+        loadEditionsMap(entries.map((entry) => entry.edition_id)),
+        profile ? loadRankingTop3(profile.id).catch(() => null) : Promise.resolve(null),
+      ]);
+      setData({ profile: profile ?? null, country, entries, editionMap, top3 });
     } catch (loadError) {
       setError(errorMessage(loadError));
     }
@@ -91,11 +104,10 @@ export function ParticipantPage() {
   if (error) return <Notice tone="warning">{error} <Link to="/" className="underline">Strona główna</Link></Notice>;
   if (!data) return <Loading label="Wczytywanie..." />;
 
-  const { profile, country, entries, editionMap, hosted } = data;
+  const { profile, country, entries, editionMap, top3 } = data;
   const contest = entries.filter((entry) => entry.status === 'accepted');
   const finals = contest.filter((entry) => entry.qualified_to_final || entry.is_host_entry).length;
   const decided = contest.filter((entry) => entry.qualified_to_final != null || entry.is_host_entry).length;
-  const dsq = entries.filter((entry) => entry.is_dsq).length;
   // Starty zgłoszone wcześniej z innego konta (dziś nie występuje — jeden kraj = jeden uczestnik).
   const otherUsers = Array.from(new Map(entries.filter((entry) => entry.user_id && entry.user_id !== profile?.id).map((entry) => [entry.user_id, entry.displayName])));
 
@@ -104,8 +116,6 @@ export function ParticipantPage() {
     ['Finały', decided
       ? <>{finals}/{decided} <span className="text-sm font-semibold text-cyan-300">({Math.round((finals / decided) * 100)}%)</span></>
       : finals],
-    ['Hostowane edycje', hosted.length],
-    ['DSQ', dsq],
   ] as const;
 
   return (
@@ -133,7 +143,7 @@ export function ParticipantPage() {
             <Link to={`/management/users/${profile.id}`} className={buttonClass.accent}><Settings2 className="h-4 w-4" /> Zarządzaj</Link>
           )}
         </div>
-        <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <dl className="mt-5 grid grid-cols-2 gap-2">
           {stats.map(([label, value]) => (
             <div key={label} className="rounded-xl border border-white/10 bg-white/5 p-3">
               <dt className="text-xs text-slate-400">{label}</dt>
@@ -141,14 +151,27 @@ export function ParticipantPage() {
             </div>
           ))}
         </dl>
-        {hosted.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-300">
-            <Crown className="h-4 w-4 text-amber-300" /> Host:
-            {hosted.map((edition) => (
-              <EditionLink key={edition.id} editionId={edition.id} className="rounded-lg border border-amber-400/25 bg-amber-500/10 px-2 py-0.5 font-bold text-amber-100">
-                {editionName(edition.edition_number)}
-              </EditionLink>
-            ))}
+        {top3 && (
+          <div className="mt-3 rounded-xl border border-white/10 bg-white/5 p-3">
+            <div className="text-xs text-slate-400">
+              Top 3 z rankingu — <EditionLink editionId={top3.editionId} className="font-semibold text-slate-300">{editionName(top3.editionNumber)}</EditionLink>
+            </div>
+            <ol className="mt-2 space-y-1.5">
+              {top3.picks.map(({ position, songId, entry }) => {
+                const song = entry?.songs.find((item) => item.id === songId) ?? null;
+                const artists = entry ? entryArtists(entry, song) : '';
+                return (
+                  <li key={position} className="flex min-w-0 items-center gap-2 text-sm">
+                    <span className="w-5 shrink-0 text-right font-extrabold text-cyan-300">{position}.</span>
+                    <Flag country={entry?.country} className="h-4 w-6" />
+                    <span className="min-w-0 truncate text-slate-200">
+                      {artists && <>{artists} — </>}
+                      <SongLink songId={songId} className="font-semibold text-white">{song?.title ?? 'Utwór'}</SongLink>
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
           </div>
         )}
       </section>

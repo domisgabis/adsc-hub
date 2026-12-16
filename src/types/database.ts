@@ -449,6 +449,11 @@ export interface Database {
         Args: { p_token: string; p_user_id: string; p_display_name: string; p_country_id: number };
         Returns: undefined;
       };
+      /** Top 3 z rankingu edycji użytkownika (bez własnego kraju) — ostatnia edycja z opublikowanymi wynikami. */
+      get_ranking_top3: {
+        Args: { p_user_id: string };
+        Returns: Array<{ edition_id: number; edition_number: number; song_id: number; position: number }>;
+      };
       submit_vote_from_ranking: {
         Args: { p_heat_id: number };
         Returns: number;
