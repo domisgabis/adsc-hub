@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ExternalLink, Library, Loader2, Search } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -6,12 +6,12 @@ import { useLoad } from '../hooks/useLoad';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { buildEntryViews, fetchAllRows, loadArtistRefsForSongs, loadCountries, loadEditionsMap, type ArtistRef, type EntryView } from '../lib/data';
 import { loadArtistAppearances, mainStartsByArtist, MAX_MAIN_STARTS, searchArtists } from '../lib/artists';
-import { editionName, errorMessage, SONG_ROLE_LABELS, youtubeAtTimestamp } from '../lib/format';
+import { editionName, errorMessage, SONG_ROLE_LABELS, startsLabel, youtubeAtTimestamp } from '../lib/format';
 import { inputClass } from '../lib/styles';
-import { Card, Flag, Notice, Tabs } from '../components/ui';
+import { Card, Flag, Notice, Pagination, Tabs } from '../components/ui';
 import { ArtistLinks, EditionLink, ParticipantBadge, SongLink } from '../components/links';
 import { ArtistAvatar } from '../components/ArtistAvatar';
-import type { artist_aliases, artists, countries, editions, entry_songs } from '../types/database';
+import type { artists, countries, editions, entry_songs } from '../types/database';
 
 type Tab = 'artists' | 'songs' | 'participants';
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -37,6 +37,53 @@ export function DatabasePage() {
   );
 }
 
+const ARTIST_ROWS_PER_PAGE = 3;
+const SONGS_PER_PAGE = 20;
+
+/** Kolumny siatki artystów — musi się zgadzać z klasami grid-cols-* w ArtistsBrowser. */
+const ARTIST_COLUMNS: Array<[query: string, columns: number]> = [
+  ['(min-width: 1280px)', 6],
+  ['(min-width: 1024px)', 4],
+  ['(min-width: 640px)', 3],
+];
+
+function subscribeToResize(onChange: () => void) {
+  const lists = ARTIST_COLUMNS.map(([query]) => window.matchMedia(query));
+  lists.forEach((list) => list.addEventListener('change', onChange));
+  return () => lists.forEach((list) => list.removeEventListener('change', onChange));
+}
+
+function currentArtistColumns(): number {
+  return ARTIST_COLUMNS.find(([query]) => window.matchMedia(query).matches)?.[1] ?? 2;
+}
+
+/** Ilu artystów mieści się w 3 rzędach przy obecnej szerokości ekranu. */
+function useArtistsPerPage(): number {
+  return useSyncExternalStore(subscribeToResize, currentArtistColumns) * ARTIST_ROWS_PER_PAGE;
+}
+const PARTICIPANTS_PER_PAGE = 30;
+
+/** Numer strony trzymany w adresie (?page=), żeby działał przycisk Wstecz i linki. */
+function usePageParam(): [number, (page: number, options?: { replace?: boolean }) => void] {
+  const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number.parseInt(params.get('page') ?? '', 10) || 1);
+  const setPage = useCallback((next: number, options?: { replace?: boolean }) => {
+    setParams((previous) => {
+      const updated = new URLSearchParams(previous);
+      if (next <= 1) updated.delete('page');
+      else updated.set('page', String(next));
+      return updated;
+    }, { replace: options?.replace ?? false });
+    if (!options?.replace) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [setParams]);
+  return [page, setPage];
+}
+
+/** PostgREST zwraca ten kod, gdy strona wykracza poza liczbę wierszy. */
+function isRangeError(error: unknown): boolean {
+  return typeof error === 'object' && error != null && (error as { code?: string }).code === 'PGRST103';
+}
+
 /** Pole wyszukiwania — wyniki odświeżają się same po chwili bez pisania. */
 function SearchBox({ value, onChange, placeholder, busy, children }: {
   value: string;
@@ -60,74 +107,103 @@ function SearchBox({ value, onChange, placeholder, busy, children }: {
   );
 }
 
-type ArtistRow = artists & { aliases: artist_aliases[]; starts: number; matchedAlias: string | null; country: countries | null };
+type ArtistRow = artists & { starts: number; matchedAlias: string | null; country: countries | null };
 
 function ArtistsBrowser() {
   const [query, setQuery] = useState('');
   const term = useDebouncedValue(query.trim());
+  const [page, setPage] = usePageParam();
+  const perPage = useArtistsPerPage();
   const [rows, setRows] = useState<ArtistRow[] | null>(null);
-  const [loadedTerm, setLoadedTerm] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const list = term
-          ? await searchArtists(term, 60)
-          : ((await supabase.from('artists').select('*').order('canonical_name').limit(100)).data ?? []).map((artist) => ({ ...artist, matchedAlias: null }));
+        const from = (page - 1) * perPage;
+        let list: Array<artists & { matchedAlias: string | null }>;
+        let count: number;
+        if (term) {
+          const found = await searchArtists(term, 500);
+          count = found.length;
+          list = found.slice(from, from + perPage);
+        } else {
+          const result = await supabase.from('artists').select('*', { count: 'exact' }).order('canonical_name').range(from, from + perPage - 1);
+          if (result.error) throw result.error;
+          count = result.count ?? 0;
+          list = (result.data ?? []).map((artist) => ({ ...artist, matchedAlias: null }));
+        }
+        if (!list.length && page > 1 && count > 0) {
+          if (!cancelled) setPage(1, { replace: true });
+          return;
+        }
         const ids = list.map((artist) => artist.id);
         const countryIds = list.map((artist) => artist.country_id).filter((value): value is number => value != null);
-        const [{ data: aliasRows }, appearances, countryMap] = await Promise.all([
-          ids.length ? supabase.from('artist_aliases').select('*').in('artist_id', ids) : Promise.resolve({ data: [] as artist_aliases[] }),
+        const [appearances, countryMap] = await Promise.all([
           loadArtistAppearances(ids),
           countryIds.length ? loadCountries(countryIds) : Promise.resolve(new Map<number, countries>()),
         ]);
         if (cancelled) return;
         const starts = mainStartsByArtist(appearances);
+        setTotal(count);
         setRows(list.map((artist) => ({
           ...artist,
-          aliases: (aliasRows ?? []).filter((alias) => alias.artist_id === artist.id),
           starts: starts.get(artist.id)?.size ?? 0,
           country: artist.country_id != null ? countryMap.get(artist.country_id) ?? null : null,
         })));
         setError(null);
       } catch (loadError) {
-        if (!cancelled) setError(errorMessage(loadError));
+        if (cancelled) return;
+        if (isRangeError(loadError) && page > 1) setPage(1, { replace: true });
+        else setError(errorMessage(loadError));
       } finally {
-        if (!cancelled) setLoadedTerm(term);
+        if (!cancelled) setLoadedKey(`${term}|${page}|${perPage}`);
       }
     })();
     return () => { cancelled = true; };
-  }, [term]);
+  }, [term, page, perPage, setPage]);
 
-  const busy = loadedTerm !== query.trim();
+  const busy = loadedKey !== `${query.trim()}|${page}|${perPage}`;
+  const pageCount = Math.ceil(total / perPage);
   return (
     <div className="space-y-4">
-      <SearchBox value={query} onChange={setQuery} placeholder="Szukaj artysty lub pseudonimu..." busy={busy} />
+      <SearchBox value={query} onChange={(value) => { setQuery(value); setPage(1, { replace: true }); }} placeholder="Szukaj artysty lub pseudonimu..." busy={busy} />
       {error && <Notice tone="danger">{error}</Notice>}
-      <Card className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {rows?.map((artist) => (
-          <Link key={artist.id} to={`/artists/${artist.id}`}
-            className="rounded-xl border border-white/10 bg-white/[0.03] p-3 transition hover:border-cyan-400/40 hover:bg-white/[0.07]">
-            <div className="flex items-center justify-between gap-3">
-              <span className="flex min-w-0 items-center gap-2">
-                <ArtistAvatar url={artist.image_url} name={artist.canonical_name} className="h-9 w-9" />
-                {artist.country && <Flag country={artist.country} className="h-3.5 w-5" />}
-                <span className="truncate font-bold text-white">{artist.canonical_name}</span>
-              </span>
-              <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${artist.starts >= MAX_MAIN_STARTS ? 'bg-rose-500/20 text-rose-200' : 'bg-emerald-500/15 text-emerald-200'}`}>
-                {artist.starts}/{MAX_MAIN_STARTS} startów
-              </span>
-            </div>
-            {artist.aliases.length > 0 && <div className="mt-1 truncate text-xs text-slate-400">AKA: {artist.aliases.map((alias) => alias.alias_name).join(', ')}</div>}
-            {artist.matchedAlias && <div className="mt-1 text-[11px] text-cyan-300">Znaleziono po pseudonimie „{artist.matchedAlias}”</div>}
-          </Link>
-        ))}
-        {rows && !rows.length && <p className="p-3 text-sm text-slate-400">Brak wyników.</p>}
-        {!rows && <p className="p-3 text-sm text-slate-500">Wczytywanie...</p>}
-      </Card>
+      <div className={`grid grid-cols-2 gap-3 transition-opacity sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 ${busy && rows ? 'opacity-60' : ''}`}>
+        {rows?.map((artist) => <ArtistTile key={artist.id} artist={artist} />)}
+      </div>
+      {rows && !rows.length && <Card><p className="text-sm text-slate-400">Brak wyników.</p></Card>}
+      {!rows && <Card><p className="text-sm text-slate-500">Wczytywanie...</p></Card>}
+      <Pagination page={page} pageCount={pageCount} onChange={setPage} total={total} />
     </div>
+  );
+}
+
+/** Kafelek artysty: zdjęcie na całą powierzchnię, na dole pseudonim i kraj, w rogu liczba startów. */
+function ArtistTile({ artist }: { artist: ArtistRow }) {
+  const limitReached = artist.starts >= MAX_MAIN_STARTS;
+  return (
+    <Link to={`/artists/${artist.id}`}
+      className="group relative block aspect-[3/4] overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] transition hover:border-cyan-400/50 hover:shadow-lg hover:shadow-cyan-500/10">
+      <ArtistAvatar url={artist.image_url} name={artist.canonical_name} rounded="rounded-none"
+        className="absolute inset-0 h-full w-full transition duration-300 group-hover:scale-105" />
+      <span title={`${artist.starts}/${MAX_MAIN_STARTS} startów w edycjach${limitReached ? ' — limit wyczerpany' : ''}`}
+        className={`absolute right-2 top-2 rounded-full px-2 py-1 text-[11px] font-extrabold shadow backdrop-blur ${limitReached ? 'bg-rose-600/80 text-white' : 'bg-black/60 text-white'}`}>
+        {artist.starts} {startsLabel(artist.starts)}
+      </span>
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3 pt-12">
+        <div className="truncate text-base font-extrabold leading-tight text-white" title={artist.canonical_name}>{artist.canonical_name}</div>
+        <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-200">
+          {artist.country
+            ? <><Flag country={artist.country} className="h-3.5 w-5" /><span className="truncate">{artist.country.name}</span></>
+            : <span className="text-slate-400">kraj nieznany</span>}
+        </div>
+        {artist.matchedAlias && <div className="mt-1 truncate text-[11px] text-cyan-300" title={artist.matchedAlias}>jako „{artist.matchedAlias}”</div>}
+      </div>
+    </Link>
   );
 }
 
@@ -137,7 +213,9 @@ function SongsBrowser() {
   const [query, setQuery] = useState('');
   const term = useDebouncedValue(query.trim());
   const [includeCandidates, setIncludeCandidates] = useState(false);
+  const [page, setPage] = usePageParam();
   const [rows, setRows] = useState<SongRow[] | null>(null);
+  const [total, setTotal] = useState(0);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -145,17 +223,23 @@ function SongsBrowser() {
     let cancelled = false;
     (async () => {
       try {
-        let songQuery = supabase.from('entry_songs').select('*').order('title').limit(150);
+        const from = (page - 1) * SONGS_PER_PAGE;
+        let songQuery = supabase.from('entry_songs').select('*', { count: 'exact' }).order('title').order('id').range(from, from + SONGS_PER_PAGE - 1);
         if (!includeCandidates) songQuery = songQuery.eq('is_approved_for_edition', true);
         if (term) songQuery = songQuery.ilike('title', `%${term}%`);
-        const { data: songs, error: songsError } = await songQuery;
+        const { data: songs, error: songsError, count } = await songQuery;
         if (songsError) throw songsError;
+        if (!songs?.length && page > 1 && (count ?? 0) > 0) {
+          if (!cancelled) setPage(1, { replace: true });
+          return;
+        }
         const songList = songs ?? [];
         const entryIds = Array.from(new Set(songList.flatMap((song) => (song.entry_id != null ? [song.entry_id] : []))));
         const { data: entryRows } = entryIds.length ? await supabase.from('entries').select('*').in('id', entryIds) : { data: [] };
         const [views, artistRefs] = await Promise.all([buildEntryViews(entryRows ?? []), loadArtistRefsForSongs(songList.map((song) => song.id))]);
         const editionMap = await loadEditionsMap(views.map((entry) => entry.edition_id));
         if (cancelled) return;
+        setTotal(count ?? 0);
         const entryMap = new Map(views.map((entry) => [entry.id, entry]));
         setRows(songList.map((song) => {
           const entry = song.entry_id != null ? entryMap.get(song.entry_id) : undefined;
@@ -168,28 +252,31 @@ function SongsBrowser() {
         }));
         setError(null);
       } catch (loadError) {
-        if (!cancelled) {
+        if (cancelled) return;
+        if (isRangeError(loadError) && page > 1) {
+          setPage(1, { replace: true });
+        } else {
           setError(errorMessage(loadError));
           setRows([]);
         }
       } finally {
-        if (!cancelled) setLoadedKey(`${term}|${includeCandidates}`);
+        if (!cancelled) setLoadedKey(`${term}|${includeCandidates}|${page}`);
       }
     })();
     return () => { cancelled = true; };
-  }, [term, includeCandidates]);
+  }, [term, includeCandidates, page, setPage]);
 
-  const busy = loadedKey !== `${query.trim()}|${includeCandidates}`;
+  const busy = loadedKey !== `${query.trim()}|${includeCandidates}|${page}`;
   return (
     <div className="space-y-4">
-      <SearchBox value={query} onChange={setQuery} placeholder="Szukaj po tytule..." busy={busy}>
+      <SearchBox value={query} onChange={(value) => { setQuery(value); setPage(1, { replace: true }); }} placeholder="Szukaj po tytule..." busy={busy}>
         <label className="flex items-center gap-2 text-xs text-slate-300">
-          <input type="checkbox" checked={includeCandidates} onChange={(event) => setIncludeCandidates(event.target.checked)} />
+          <input type="checkbox" checked={includeCandidates} onChange={(event) => { setIncludeCandidates(event.target.checked); setPage(1, { replace: true }); }} />
           Także kandydatki preselekcji i zapasowe
         </label>
       </SearchBox>
       {error && <Notice tone="danger">{error}</Notice>}
-      <Card className="overflow-x-auto">
+      <Card className={`overflow-x-auto transition-opacity ${busy && rows ? 'opacity-60' : ''}`}>
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="border-b border-white/10 text-xs uppercase text-slate-400">
             <tr><th className="px-2 py-2">Utwór</th><th className="px-2 py-2">Kraj</th><th className="px-2 py-2">Edycja</th><th className="px-2 py-2">Rola</th><th className="px-2 py-2" /></tr>
@@ -216,6 +303,7 @@ function SongsBrowser() {
         {rows && !rows.length && <p className="mt-3 text-sm text-slate-400">Brak wyników.</p>}
         {!rows && <p className="mt-3 text-sm text-slate-500">Wczytywanie...</p>}
       </Card>
+      <Pagination page={page} pageCount={Math.ceil(total / SONGS_PER_PAGE)} onChange={setPage} total={total} />
     </div>
   );
 }
@@ -230,6 +318,7 @@ type ParticipantRow = {
 function ParticipantsBrowser() {
   const [query, setQuery] = useState('');
   const term = useDebouncedValue(query.trim().toLocaleLowerCase('pl'));
+  const [page, setPage] = usePageParam();
   const [rows, setRows] = useState<ParticipantRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -272,13 +361,16 @@ function ParticipantsBrowser() {
     || row.country.name.toLocaleLowerCase('pl').includes(term)
     || row.country.code.toLocaleLowerCase('pl').includes(term)
     || (row.user?.display_name.toLocaleLowerCase('pl').includes(term) ?? false)), [rows, term]);
+  const pageCount = Math.ceil(visible.length / PARTICIPANTS_PER_PAGE);
+  const currentPage = Math.min(page, Math.max(1, pageCount));
+  const pageRows = visible.slice((currentPage - 1) * PARTICIPANTS_PER_PAGE, currentPage * PARTICIPANTS_PER_PAGE);
 
   return (
     <div className="space-y-4">
-      <SearchBox value={query} onChange={setQuery} placeholder="Szukaj kraju lub nicku..." busy={query.trim().toLocaleLowerCase('pl') !== term} />
+      <SearchBox value={query} onChange={(value) => { setQuery(value); setPage(1, { replace: true }); }} placeholder="Szukaj kraju lub nicku..." busy={query.trim().toLocaleLowerCase('pl') !== term} />
       {error && <Notice tone="danger">{error}</Notice>}
       <Card className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {visible.map((row) => (
+        {pageRows.map((row) => (
           <Link key={row.country.id} to={`/countries/${row.country.id}`}
             className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3 transition hover:border-cyan-400/40 hover:bg-white/[0.07]">
             <Flag country={row.country} className="h-7 w-10 shrink-0" />
@@ -288,13 +380,14 @@ function ParticipantsBrowser() {
             </div>
             <div className="shrink-0 text-right">
               <div className="text-sm font-extrabold text-white">{row.starts}</div>
-              <div className="text-[10px] uppercase text-slate-500">{row.starts === 1 ? 'start' : row.starts >= 2 && row.starts <= 4 ? 'starty' : 'startów'}</div>
+              <div className="text-[10px] uppercase text-slate-500">{startsLabel(row.starts)}</div>
             </div>
           </Link>
         ))}
         {rows && !visible.length && <p className="p-3 text-sm text-slate-400">Brak wyników.</p>}
         {!rows && <p className="p-3 text-sm text-slate-500">Wczytywanie...</p>}
       </Card>
+      <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} total={visible.length} />
     </div>
   );
 }

@@ -121,6 +121,15 @@ export const TICKET_STATUS_LABELS: Record<ticket_status_enum, string> = {
 // Formatowanie
 // ---------------------------------------------------------------------------
 
+/** „1 start”, „2 starty”, „5 startów”, „22 starty”. */
+export function startsLabel(count: number): string {
+  const lastTwo = count % 100;
+  const last = count % 10;
+  if (count === 1) return 'start';
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return 'starty';
+  return 'startów';
+}
+
 export function editionName(editionNumber: number): string {
   return `ADSC ${String(editionNumber).padStart(2, '0')}`;
 }

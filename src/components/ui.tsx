@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Info, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Info, ShieldAlert } from 'lucide-react';
 import type { countries } from '../types/database';
 
 type Tone = 'info' | 'success' | 'warning' | 'danger';
@@ -79,6 +79,51 @@ export function Tabs<T extends string | number>({ tabs, active, onChange }: { ta
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <section className={`adsc-card rounded-2xl p-5 ${className}`}>{children}</section>;
+}
+
+/** Numery stron do pokazania: pierwsza, ostatnia i sąsiedzi bieżącej; null = wielokropek. */
+function pageItems(page: number, pageCount: number): Array<number | null> {
+  const wanted = new Set([1, pageCount, page - 1, page, page + 1].filter((value) => value >= 1 && value <= pageCount));
+  const sorted = Array.from(wanted).sort((a, b) => a - b);
+  const items: Array<number | null> = [];
+  sorted.forEach((value, index) => {
+    const previous = sorted[index - 1];
+    if (previous != null && value - previous === 2) items.push(previous + 1);
+    else if (previous != null && value - previous > 2) items.push(null);
+    items.push(value);
+  });
+  return items;
+}
+
+/** Paginacja: poprzednia / numery stron / następna. Ukryta, gdy jest tylko jedna strona. */
+export function Pagination({ page, pageCount, onChange, total, className = '' }: {
+  page: number;
+  pageCount: number;
+  onChange: (page: number) => void;
+  total?: number;
+  className?: string;
+}) {
+  if (pageCount <= 1) return null;
+  const buttonClass = 'inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40';
+  return (
+    <nav className={`flex flex-wrap items-center justify-center gap-1.5 ${className}`} aria-label="Strony">
+      <button type="button" className={`${buttonClass} border-white/10 text-slate-300 hover:bg-white/5`} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="Poprzednia strona">
+        <ChevronLeft className="h-4 w-4" />
+      </button>
+      {pageItems(page, pageCount).map((item, index) => item == null
+        ? <span key={`gap-${index}`} className="px-1 text-slate-500">…</span>
+        : (
+          <button key={item} type="button" onClick={() => onChange(item)} aria-current={item === page ? 'page' : undefined}
+            className={`${buttonClass} ${item === page ? 'border-cyan-400/40 bg-cyan-500/15 text-white' : 'border-white/10 text-slate-300 hover:bg-white/5'}`}>
+            {item}
+          </button>
+        ))}
+      <button type="button" className={`${buttonClass} border-white/10 text-slate-300 hover:bg-white/5`} disabled={page >= pageCount} onClick={() => onChange(page + 1)} aria-label="Następna strona">
+        <ChevronRight className="h-4 w-4" />
+      </button>
+      {total != null && <span className="ml-2 text-xs text-slate-500">{total} wyników</span>}
+    </nav>
+  );
 }
 
 export function Loading({ label = 'Wczytywanie...' }: { label?: string }) {
