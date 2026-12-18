@@ -236,7 +236,7 @@ function ResultsMatrix({ edition, standings }: { edition: editions; standings: H
                       {row.isDsq && <span className="rounded bg-rose-500/25 px-1.5 text-[10px] font-black text-rose-200" title={row.entry.dsq_reason ?? undefined}>DSQ</span>}
                       {row.isDnf && <span className="rounded bg-slate-500/30 px-1.5 text-[10px] font-black text-slate-200" title={row.entry.dsq_reason ?? undefined}>DNF</span>}
                     </div>
-                    <SongCredit songId={row.entry.song?.id} title={row.entry.song?.title} artists={entryArtistRefs(row.entry)} className="block max-w-[240px] truncate text-[11px] text-slate-400" />
+                    <SongCredit songId={row.entry.song?.id} title={row.entry.song?.title} artists={entryArtistRefs(row.entry)} className="block max-w-[240px] truncate text-[11px] text-slate-400" flags={false} />
                   </div>
                 </div>
               </td>

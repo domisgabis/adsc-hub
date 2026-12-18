@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -10,6 +10,7 @@ import { Flag, Loading, Notice } from '../components/ui';
 import { EditInDatabaseLink, EditionLink, ParticipantBadge, SongCredit } from '../components/links';
 import { ArtistAvatar } from '../components/ArtistAvatar';
 import { useReportSource } from '../hooks/useReportSource';
+import { loadWinnersForEntries } from '../lib/results';
 import type { artist_aliases, artists, countries, editions } from '../types/database';
 
 type Appearance = ArtistAppearance & {
@@ -80,6 +81,19 @@ export function ArtistPage() {
   }, [id]);
 
   useLoad(load);
+
+  // Zwycięzców liczymy w tle (wyniki finałów), żeby nie opóźniać wczytania strony.
+  const [winners, setWinners] = useState<{ data: PageData; ids: Set<number> } | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    let active = true;
+    const views = data.appearances.flatMap((item) => (item.view ? [item.view] : []));
+    const editionMap = new Map(data.appearances.flatMap((item) => (item.edition ? [[item.edition.id, item.edition] as const] : [])));
+    void loadWinnersForEntries(views, editionMap).then((ids) => { if (active) setWinners({ data, ids }); });
+    return () => { active = false; };
+  }, [data]);
+  const winnerIds = winners?.data === data ? winners.ids : null;
+
   useReportSource(data ? `Strona artysty: ${data.artist.canonical_name}` : null);
 
   if (error) return <Notice tone="warning">{error} <Link to="/database" className="underline">Archiwum</Link></Notice>;
@@ -128,7 +142,7 @@ export function ArtistPage() {
             <div className="mt-3 space-y-2">
               {appearances.map((item) => {
                 const main = isMainStart(item);
-                const outcome = item.view ? entryOutcome(item.view) : null;
+                const outcome = item.view ? entryOutcome(item.view, winnerIds?.has(item.view.id) ?? false) : null;
                 return (
                   <div key={`${item.song.id}`} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
                     {item.edition
