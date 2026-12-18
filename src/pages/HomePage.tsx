@@ -167,7 +167,7 @@ export function HomePage() {
                 ) : null}
                 <div className="px-1 py-4">
                   <h2 className="truncate text-xl font-extrabold text-white"><SongLink songId={song.entry.song.id}>{song.entry.song.title}</SongLink></h2>
-                  <p className="truncate text-sm text-slate-300"><ArtistLinks artists={entryArtistRefs(song.entry)} fallback="Nieznany wykonawca" /></p>
+                  <p className="truncate text-sm text-slate-300"><ArtistLinks artists={entryArtistRefs(song.entry)} fallback="Nieznany wykonawca" flags={false} /></p>
                   <div className="mt-2 flex items-center gap-2 text-xs text-slate-400">
                     <ParticipantBadge userId={song.entry.user_id} country={song.entry.country} countryId={song.entry.country_id} showNick={false} />
                     {song.edition && <>• <EditionLink editionId={song.edition.id}>{editionName(song.edition.edition_number)}</EditionLink></>}

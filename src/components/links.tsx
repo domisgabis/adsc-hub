@@ -93,16 +93,17 @@ export function ArtistLinks({ artists, fallback = '', className = '', flags = tr
 }
 
 /** „Artyści — Tytuł” z linkami do artystów i piosenki. */
-export function SongCredit({ songId, title, artists, className = '' }: {
+export function SongCredit({ songId, title, artists, className = '', flags = true }: {
   songId: number | null | undefined;
   title: string | null | undefined;
   artists: ArtistRef[];
   className?: string;
+  flags?: boolean;
 }) {
   if (songId == null || !title) return <span className={`text-slate-500 ${className}`}>brak piosenki</span>;
   return (
     <span className={className}>
-      <ArtistLinks artists={artists} />
+      <ArtistLinks artists={artists} flags={flags} />
       {artists.length > 0 && ' — '}
       <SongLink songId={songId} className="font-semibold">{title}</SongLink>
     </span>

@@ -135,7 +135,7 @@ export function ArtistPage() {
                       ? <EditionLink editionId={item.edition.id} className="w-20 shrink-0 text-sm font-bold text-white">{editionName(item.edition.edition_number)}</EditionLink>
                       : <span className="w-20 shrink-0 text-sm text-slate-500">—</span>}
                     <div className="min-w-0 flex-1">
-                      <SongCredit songId={item.song.id} title={item.song.title} artists={item.view ? entryArtistRefs(item.view, item.song) : item.artists} className="block truncate text-sm text-slate-100" />
+                      <SongCredit songId={item.song.id} title={item.song.title} artists={item.view ? entryArtistRefs(item.view, item.song) : item.artists} className="block truncate text-sm text-slate-100" flags={false} />
                       {item.view ? (
                         <div className="text-[11px] text-slate-400">
                           <ParticipantBadge userId={item.view.user_id} country={item.view.country} countryId={item.view.country_id} displayName={item.view.displayName} flagClass="h-3 w-4" />

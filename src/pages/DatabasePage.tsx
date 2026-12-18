@@ -286,7 +286,7 @@ function SongsBrowser() {
               <tr key={row.song.id}>
                 <td className="px-2 py-2">
                   <SongLink songId={row.song.id} className="font-semibold text-white">{row.song.title}</SongLink>
-                  <div className="text-xs text-slate-400"><ArtistLinks artists={row.artists} /></div>
+                  <div className="text-xs text-slate-400"><ArtistLinks artists={row.artists} flags={false} /></div>
                 </td>
                 <td className="px-2 py-2 text-slate-200">
                   {row.entry ? <ParticipantBadge userId={row.entry.user_id} country={row.entry.country} countryId={row.entry.country_id} displayName={row.entry.displayName} /> : '?'}
