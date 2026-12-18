@@ -13,7 +13,7 @@ import { buildSubmissionViews, type SubmissionSongView, type SubmissionView } fr
 import { editionName, errorMessage, youtubeId } from '../lib/format';
 import { computeHeatStandings, entriesForHeat, loadEditionResultsData, type HeatStandings, type MatrixColumn, type StandingRow } from '../lib/results';
 import { Card, Flag, Loading, Notice } from '../components/ui';
-import { ArtistLinks, EditionLink, ParticipantBadge, SongLink } from '../components/links';
+import { ArtistLinks, EditInDatabaseLink, EditionLink, ParticipantBadge, SongLink } from '../components/links';
 import { useReportSource } from '../hooks/useReportSource';
 import type { countries, editions, entry_songs, heats } from '../types/database';
 
@@ -140,7 +140,10 @@ export function SongPage() {
 
   return (
     <div className="space-y-5">
-      <button type="button" onClick={() => window.history.back()} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Wstecz</button>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" onClick={() => window.history.back()} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Wstecz</button>
+        <EditInDatabaseLink kind="song" id={song.id} />
+      </div>
 
       <section className="adsc-card adsc-glow-border grid gap-6 rounded-2xl p-6 lg:grid-cols-[1fr_1.15fr] lg:items-center">
         <div className="min-w-0 space-y-4">

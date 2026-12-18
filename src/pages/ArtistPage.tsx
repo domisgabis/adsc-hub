@@ -7,7 +7,7 @@ import { buildEntryViews, chunk, entryArtistRefs, entryOutcome, loadArtistRefsFo
 import { isMainStart, loadArtistAppearances, mainStartsByArtist, MAX_MAIN_STARTS, type ArtistAppearance } from '../lib/artists';
 import { editionName, errorMessage, SONG_ROLE_LABELS } from '../lib/format';
 import { Card, Flag, Loading, Notice } from '../components/ui';
-import { EditionLink, ParticipantBadge, SongCredit } from '../components/links';
+import { EditInDatabaseLink, EditionLink, ParticipantBadge, SongCredit } from '../components/links';
 import { ArtistAvatar } from '../components/ArtistAvatar';
 import { useReportSource } from '../hooks/useReportSource';
 import type { artist_aliases, artists, countries, editions } from '../types/database';
@@ -90,10 +90,13 @@ export function ArtistPage() {
 
   return (
     <div className="space-y-5">
-      <button type="button" onClick={() => window.history.back()} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Wstecz</button>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" onClick={() => window.history.back()} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white"><ArrowLeft className="h-3.5 w-3.5" /> Wstecz</button>
+        <EditInDatabaseLink kind="artist" id={artist.id} />
+      </div>
       <section className="adsc-card adsc-glow-border rounded-2xl p-6">
         <div className="flex flex-wrap items-center gap-5">
-          <ArtistAvatar url={artist.image_url} name={artist.canonical_name} className="h-28 w-28 sm:h-32 sm:w-32" rounded="rounded-2xl" />
+          <ArtistAvatar url={artist.image_url} name={artist.canonical_name} className="aspect-[3/4] w-28 sm:w-36" rounded="rounded-2xl" />
           <div className="min-w-0 flex-1">
             <h1 className="text-3xl font-extrabold text-white">{artist.canonical_name}</h1>
             <p className="mt-1 flex items-center gap-2 text-sm text-slate-300">
@@ -147,3 +150,4 @@ export function ArtistPage() {
     </div>
   );
 }
+

@@ -1,8 +1,27 @@
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Pencil } from 'lucide-react';
+import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
+import { can } from '../lib/permissions';
 import type { ArtistRef } from '../lib/data';
 import type { countries } from '../types/database';
 import { Flag } from './ui';
+
+/**
+ * Przycisk „Edytuj w bazie” na stronach szczegółów — otwiera ten rekord w edytorze bazy.
+ * Widoczny tylko dla ról, które mają dostęp do „Edytuj bazę”.
+ */
+export function EditInDatabaseLink({ kind, id }: { kind: 'artist' | 'song'; id: number }) {
+  const { profile } = useAuthAndProfile();
+  if (!can.moderateDatabase(profile?.role)) return null;
+  const params = new URLSearchParams({ tab: kind === 'artist' ? 'artists' : 'songs', [kind]: String(id) });
+  return (
+    <Link to={`/management/database?${params}`}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-violet-400/30 bg-violet-500/10 px-2.5 py-1.5 text-xs font-bold text-violet-100 transition hover:border-violet-400/60 hover:bg-violet-500/20">
+      <Pencil className="h-3.5 w-3.5" /> Edytuj w bazie
+    </Link>
+  );
+}
 
 const linkClass = 'hover:text-cyan-200 hover:underline decoration-cyan-400/50 underline-offset-2';
 

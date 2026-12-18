@@ -594,7 +594,7 @@ function ArtistEditor({ artist, data, notify, onChanged, onOpenSong }: {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
-        <ArtistAvatar url={trimmedImage} name={artist.canonical_name} className="h-14 w-14" />
+        <ArtistAvatar url={trimmedImage} name={artist.canonical_name} className="aspect-[3/4] w-20" rounded="rounded-xl" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg font-bold text-white">{artist.canonical_name}</h2>
           <p className="flex items-center gap-1.5 text-xs text-slate-400">
