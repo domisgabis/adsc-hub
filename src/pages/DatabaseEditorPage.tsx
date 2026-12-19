@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, ExternalLink, ImageOff, Link2Off, Merge, Mic2, Music, Plus, Search, Trash2, UserX, Users, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, ExternalLink, ImageOff, Link2Off, Merge, Mic2, Music, Plus, Search, Trash2, UserX, Users, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { editionName, errorMessage, secondsToTimestamp, timestampToSeconds, youtubeId } from '../lib/format';
 import { fetchAllRows, loadCountries } from '../lib/data';
 import { buttonClass, inputClass, selectClass } from '../lib/styles';
-import { Card, Flag, FeedbackNotice, Loading, Tabs, type Feedback } from '../components/ui';
+import { Card, Flag, FeedbackNotice, Loading, SearchField, Tabs, type Feedback } from '../components/ui';
 import { ArtistAvatar } from '../components/ArtistAvatar';
 import { ArtistPicker } from '../components/ArtistPicker';
 import type { ArtistOption } from '../lib/artists';
@@ -36,7 +36,7 @@ interface DbData {
   countryList: countries[];
 }
 
-type MissingId = 'artist-country' | 'artist-image' | 'artist-orphan' | 'song-spotify' | 'song-artists' | 'song-youtube';
+type MissingId = 'artist-country' | 'artist-image' | 'artist-orphan' | 'song-spotify' | 'song-artists' | 'song-youtube' | 'song-recap';
 
 interface MissingCategory {
   id: MissingId;
@@ -53,6 +53,7 @@ const MISSING: MissingCategory[] = [
   { id: 'song-spotify', kind: 'song', label: 'Piosenki bez linku Spotify', hint: 'Przycisk Spotify prowadzi tylko do wyszukiwarki.', icon: Link2Off },
   { id: 'song-artists', kind: 'song', label: 'Piosenki bez artystów', hint: 'Piosenka nie ma przypisanego żadnego artysty.', icon: Mic2 },
   { id: 'song-youtube', kind: 'song', label: 'Niepoprawny link YouTube', hint: 'Nie da się wyświetlić teledysku.', icon: AlertTriangle },
+  { id: 'song-recap', kind: 'song', label: 'Piosenki bez timestampu', hint: 'Brak momentu recapu — YouTube i sorter grają od początku.', icon: Clock },
 ];
 
 function isMissing(id: MissingId, row: ArtistRow | SongRow): boolean {
@@ -63,6 +64,7 @@ function isMissing(id: MissingId, row: ArtistRow | SongRow): boolean {
     case 'song-spotify': return !(row as SongRow).spotify_url;
     case 'song-artists': return (row as SongRow).artistIds.length === 0;
     case 'song-youtube': return !youtubeId((row as SongRow).youtube_url);
+    case 'song-recap': return (row as SongRow).recap_timestamp_sec == null;
   }
 }
 
@@ -247,18 +249,7 @@ function EmptyEditor({ tab }: { tab: Tab }) {
 }
 
 function SearchInput({ value, onChange, placeholder, pending }: { value: string; onChange: (value: string) => void; placeholder: string; pending: boolean }) {
-  return (
-    <div className="relative">
-      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-      <input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className={`w-full pl-9 pr-9 ${inputClass}`} aria-label={placeholder} />
-      {pending && <span className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin rounded-full border-2 border-cyan-400/30 border-t-cyan-300" aria-hidden />}
-      {!pending && value && (
-        <button type="button" onClick={() => onChange('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-white" aria-label="Wyczyść">
-          <X className="h-4 w-4" />
-        </button>
-      )}
-    </div>
-  );
+  return <SearchField value={value} onChange={onChange} placeholder={placeholder} busy={pending} />;
 }
 
 const LIST_LIMIT = 150;

@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ExternalLink, Library, Loader2, Search } from 'lucide-react';
+import { ExternalLink, Library } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { buildEntryViews, fetchAllRows, loadArtistRefsForSongs, loadCountries, loadEditionsMap, type ArtistRef, type EntryView } from '../lib/data';
 import { loadArtistAppearances, mainStartsByArtist, MAX_MAIN_STARTS, searchArtists } from '../lib/artists';
 import { editionName, errorMessage, SONG_ROLE_LABELS, startsLabel, youtubeAtTimestamp } from '../lib/format';
-import { inputClass } from '../lib/styles';
-import { Card, Flag, Notice, Pagination, Tabs } from '../components/ui';
+import { Card, Flag, Notice, Pagination, SearchField, Tabs } from '../components/ui';
 import { ArtistLinks, EditionLink, ParticipantBadge, SongLink } from '../components/links';
 import { ArtistAvatar } from '../components/ArtistAvatar';
 import type { artists, countries, editions, entry_songs } from '../types/database';
@@ -95,12 +94,7 @@ function SearchBox({ value, onChange, placeholder, busy, children }: {
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-60 flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-          <input type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={placeholder}
-            className={`w-full pl-10 pr-9 ${inputClass}`} />
-          {busy && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-slate-500" />}
-        </div>
+        <SearchField value={value} onChange={onChange} placeholder={placeholder} busy={busy} className="min-w-60 flex-1" />
         {children}
       </div>
     </Card>

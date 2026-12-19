@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Info, ShieldAlert } from 'lucide-react';
+import { useRef, type ReactNode } from 'react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, Search, ShieldAlert, X } from 'lucide-react';
+import { inputClass } from '../lib/styles';
 import type { countries } from '../types/database';
 
 type Tone = 'info' | 'success' | 'warning' | 'danger';
@@ -123,6 +124,36 @@ export function Pagination({ page, pageCount, onChange, total, className = '' }:
       </button>
       {total != null && <span className="ml-2 text-xs text-slate-500">{total} wyników</span>}
     </nav>
+  );
+}
+
+/**
+ * Pole wyszukiwania z lupą, wskaźnikiem ładowania i krzyżykiem. Krzyżyk czyści
+ * pole i zostawia w nim kursor (także gdy pole nie było aktywne), żeby od razu pisać dalej.
+ */
+export function SearchField({ value, onChange, placeholder, busy = false, className = '' }: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  busy?: boolean;
+  className?: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className={`relative ${className}`}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+      <input ref={inputRef} type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={placeholder}
+        className={`w-full pl-9 pr-16 [&::-webkit-search-cancel-button]:appearance-none ${inputClass}`} />
+      {busy && <Loader2 className="pointer-events-none absolute right-10 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-slate-500" />}
+      {value && (
+        <button type="button" aria-label="Wyczyść wyszukiwanie"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => { onChange(''); inputRef.current?.focus(); }}
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:bg-white/10 hover:text-white">
+          <X className="h-4 w-4" />
+        </button>
+      )}
+    </div>
   );
 }
 

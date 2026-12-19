@@ -3,7 +3,7 @@ import { ExternalLink, Heart, Mic2, Pause, Play, RotateCcw, Undo2, X } from 'luc
 import {
   choose, createSorter, currentPair, isDone, sorterProgress, sorterResult, type SorterState,
 } from '../lib/sorter';
-import { youtubeAtTimestamp, youtubeId } from '../lib/format';
+import { shuffle, youtubeAtTimestamp, youtubeId } from '../lib/format';
 import { buttonClass } from '../lib/styles';
 import { Flag } from './ui';
 import type { countries } from '../types/database';
@@ -46,7 +46,8 @@ function restore(storageKey: string, ids: string[]): Persisted {
   } catch {
     // Uszkodzony zapis — zaczynamy od nowa.
   }
-  return { signature, state: createSorter(ids), history: [] };
+  // Losowa kolejność startowa — wynik nie zależy od tego, jak ranking był ułożony wcześniej.
+  return { signature, state: createSorter(shuffle(ids)), history: [] };
 }
 
 /**
@@ -78,7 +79,7 @@ export function PairSorter({ items, storageKey, onApply, onClose }: {
   const undo = () => setData((current) => current.history.length
     ? { ...current, state: current.history[current.history.length - 1], history: current.history.slice(0, -1) }
     : current);
-  const reset = () => setData({ signature: signatureOf(ids), state: createSorter(ids), history: [] });
+  const reset = () => setData({ signature: signatureOf(ids), state: createSorter(shuffle(ids)), history: [] });
 
   // Wybór z krótką animacją: zwycięska karta rozbłyska, przegrana gaśnie.
   const [picked, setPicked] = useState<string | null>(null);
@@ -246,7 +247,8 @@ function DuelCard({ item, side, state, playing, onTogglePlay, onPick }: {
         <div className="min-w-0 flex-1">
           <h4 className="text-2xl font-black leading-tight text-white drop-shadow-lg sm:text-3xl">{item.title}</h4>
           <p className="mt-1 text-sm font-medium text-slate-200 drop-shadow">{item.subtitle}</p>
-          {playing && <div className="mt-2 flex h-5 items-center"><Equalizer /></div>}
+          {/* Miejsce na słupki jest zarezerwowane na stałe, żeby tytuł nie podskakiwał po włączeniu odtwarzania. */}
+          {ytId && <div className="mt-2 flex h-5 items-center">{playing && <Equalizer />}</div>}
           {!ytId && item.youtubeUrl && (
             <a href={youtubeAtTimestamp(item.youtubeUrl, item.recapSec)} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}
               className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/50 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur hover:bg-white/15">
