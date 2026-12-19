@@ -12,8 +12,8 @@ import {
 import { buildSubmissionViews, type SubmissionView } from '../lib/submissions';
 import { ArtistLinks } from './links';
 import {
-  editionName, ENTRY_STATUS_LABELS, errorMessage, formatDateTime, isValidUrl, secondsToTimestamp,
-  SELECTION_LABELS, timestampToSeconds,
+  editionName, ENTRY_STATUS_LABELS, errorMessage, formatDateTime, fromLocalInputValue, isValidUrl, secondsToTimestamp,
+  SELECTION_LABELS, timestampToSeconds, toLocalInputValue,
 } from '../lib/format';
 import { buttonClass, inputClass } from '../lib/styles';
 import { ArtistPicker } from './ArtistPicker';
@@ -416,6 +416,9 @@ function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
   const [votes, setVotes] = useState<preselection_votes[]>([]);
   const [results, setResults] = useState<Record<number, { place: string; points: string }>>({});
   const [tieWinner, setTieWinner] = useState<number | null>(null);
+  /** Edytowany termin; null = pokazuj zapisany (np. domyślny ustawiony przy wyborze sposobu). */
+  const [deadlineDraft, setDeadline] = useState<string | null>(null);
+  const deadline = deadlineDraft ?? toLocalInputValue(submission.preselection_voting_closes_at);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [busy, setBusy] = useState(false);
   const closed = Boolean(submission.preselection_closed_at);
@@ -435,14 +438,18 @@ function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
   const top = Math.max(0, ...submission.candidates.map((song) => tally(song.id)));
   const leaders = submission.candidates.filter((song) => tally(song.id) === top);
 
-  async function run(action: () => PromiseLike<{ error: { message: string } | null }>, success: string) {
+  async function run(action: () => PromiseLike<{ error: { message: string } | null }>, success: string): Promise<boolean> {
     setBusy(true);
     setFeedback(null);
     const { error } = await action();
     setBusy(false);
-    if (error) return setFeedback({ tone: 'danger', text: error.message });
+    if (error) {
+      setFeedback({ tone: 'danger', text: error.message });
+      return false;
+    }
     setFeedback({ tone: 'success', text: success });
     await onChanged();
+    return true;
   }
 
   const chooseMode = (next: preselection_mode_enum) => {
@@ -472,6 +479,13 @@ function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
     void run(() => supabase.rpc('close_preselection', { p_submission_id: submission.id, p_results: rows }), 'Preselekcja zamknięta. Teraz zgłoś jej zwycięzcę.');
   }
 
+  function saveDeadline() {
+    const iso = fromLocalInputValue(deadline);
+    if (!iso) return setFeedback({ tone: 'warning', text: 'Podaj termin preselekcji.' });
+    void run(() => supabase.rpc('set_preselection_deadline', { p_submission_id: submission.id, p_closes_at: iso }),
+      mode === 'hub' ? 'Termin głosowania zapisany.' : 'Termin wyników zapisany.').then((ok) => { if (ok) setDeadline(null); });
+  }
+
   const submitWinner = () => void run(() => supabase.rpc('submit_preselection_winner', { p_parent_id: submission.id }),
     'Zwycięzca zgłoszony — czeka na akceptację organizatorów.');
 
@@ -497,6 +511,22 @@ function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
           </div>
           {mode === 'hub' && <p className="text-xs text-slate-400">Pozostali uczestnicy głosują w zakładce „Preselekcje” (1 głos na osobę). Ty widzisz wyniki na bieżąco.</p>}
           {mode === 'external' && <p className="text-xs text-slate-400">Przeprowadź preselekcję poza hubem i wpisz tutaj jej wyniki.</p>}
+          {mode && (
+            <div className="flex flex-wrap items-end gap-2 pt-1">
+              <label className="space-y-1 text-xs text-slate-400">
+                <span className="block">{mode === 'hub' ? 'Głosowanie trwa do' : 'Wyniki podasz do'}</span>
+                <input type="datetime-local" value={deadline} onChange={(event) => setDeadline(event.target.value)} className={`${inputClass} py-1.5`} />
+              </label>
+              <button type="button" disabled={busy || !deadline || fromLocalInputValue(deadline) === submission.preselection_voting_closes_at} onClick={saveDeadline} className={buttonClass.secondary}>
+                Zapisz termin
+              </button>
+              <span className="pb-2 text-xs text-slate-500">
+                {submission.preselection_voting_closes_at
+                  ? `Obecnie: ${formatDateTime(submission.preselection_voting_closes_at)}. Termin widzą wszyscy w zakładce „Preselekcje”${mode === 'hub' ? '; po nim nie można już głosować' : ''}.`
+                  : 'Termin nie jest ustawiony.'}
+              </span>
+            </div>
+          )}
         </div>
       )}
 

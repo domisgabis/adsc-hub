@@ -137,7 +137,7 @@ export function computeHeatStandings(params: {
     const country = countries.get(vote.voter_country_id) ?? null;
     return {
       key: String(vote.id),
-      label: vote.vote_bucket === 'host_jury' ? `${country?.code ?? '?'} (host)` : country?.code ?? '?',
+      label: country?.code ?? '?',
       country,
       bucket: vote.vote_bucket,
     };

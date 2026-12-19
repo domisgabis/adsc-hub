@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronsUp, ExternalLink, GripVertical, ImageDown, ListOrdered, Shuffle } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronsUp, Clock3, ExternalLink, GripVertical, ImageDown, ListOrdered, Lock, Shuffle, Vote } from 'lucide-react';
+import { useNow } from '../hooks/useNow';
+import { heatVotingWindow, relativeTime } from '../lib/editionStage';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
@@ -8,21 +10,70 @@ import { BUCKET_LABELS, editionName, errorMessage, formatDateTime, secondsToTime
 import { downloadBlob, fileSlug, renderRankingPng } from '../lib/pngExport';
 import { buttonClass } from '../lib/styles';
 import { MAX_SORTER_ITEMS, PairSorter, type SorterItem } from './PairSorter';
-import { Card, Flag, FeedbackNotice, Loading, Notice, type Feedback } from './ui';
-import type { editions, heat_point_rules, heats, ranking_scope_enum, vote_bucket_enum, vote_items, votes } from '../types/database';
+import { Card, Flag, FeedbackNotice, Loading, Notice, SectionHeading, type Feedback } from './ui';
+import { songArtistsText, submissionLabel, type SubmissionView } from '../lib/submissions';
+import type { countries, editions, heat_point_rules, heats, ranking_scope_enum, vote_bucket_enum, vote_items, votes } from '../types/database';
 
-type RankItem = { songId: number; entry: EntryView };
+/** Pozycja rankingu: piosenka wpisu (edycja / heat / finał) albo kandydatka preselekcji. */
+type RankItem = {
+  songId: number;
+  title: string;
+  artists: string;
+  label: string;
+  country: countries | null;
+  userId: string | null;
+  youtubeUrl: string | null;
+  recapSec: number | null;
+  imageUrl: string | null;
+  /** Wpis, z którego pochodzi piosenka (brak dla kandydatek preselekcji). */
+  entry: EntryView | null;
+};
+
+function itemFromEntry(entry: EntryView): RankItem {
+  const song = entry.song!;
+  return {
+    songId: song.id,
+    title: song.title,
+    artists: entryArtists(entry),
+    label: entryLabel(entry),
+    country: entry.country,
+    userId: entry.user_id,
+    youtubeUrl: song.youtube_url,
+    recapSec: song.recap_timestamp_sec,
+    imageUrl: entryArtistRefs(entry).find((artist) => artist.imageUrl)?.imageUrl ?? null,
+    entry,
+  };
+}
+
+function itemsFromPreselection(preselection: SubmissionView): RankItem[] {
+  return preselection.candidates
+    .filter((song) => song.song_id != null)
+    .map((song) => ({
+      songId: song.song_id!,
+      title: song.title,
+      artists: songArtistsText(song),
+      label: submissionLabel(preselection),
+      country: preselection.country,
+      userId: null,
+      youtubeUrl: song.youtube_url,
+      recapSec: song.recap_timestamp_sec,
+      imageUrl: null,
+      entry: null,
+    }));
+}
 
 const OVERWRITE_WARNING = 'To nadpisze Twój aktualny ranking. Kontynuować?';
 
-async function loadSavedOrder(userId: string, editionId: number, scope: ranking_scope_enum, heatId: number | null): Promise<number[]> {
-  const { data: rankingRows } = await rankingQuery(userId, editionId, scope, heatId);
+type RankingKey = { userId: string; editionId: number; scope: ranking_scope_enum; heatId: number | null; submissionId: number | null };
+
+async function loadSavedOrder(key: RankingKey): Promise<number[]> {
+  const { data: rankingRows } = await rankingQuery(key);
   if (!rankingRows?.[0]) return [];
   const { data: savedItems } = await supabase.from('user_ranking_items').select('*').eq('ranking_id', rankingRows[0].id).order('position');
   return (savedItems ?? []).map((item) => item.song_id);
 }
 
-function rankingQuery(userId: string, editionId: number, scope: ranking_scope_enum, heatId: number | null) {
+function rankingQuery({ userId, editionId, scope, heatId, submissionId }: RankingKey) {
   let query = supabase
     .from('user_rankings')
     .select('id')
@@ -30,21 +81,28 @@ function rankingQuery(userId: string, editionId: number, scope: ranking_scope_en
     .eq('edition_id', editionId)
     .eq('scope', scope);
   query = heatId ? query.eq('heat_id', heatId) : query.is('heat_id', null);
+  query = submissionId ? query.eq('submission_id', submissionId) : query.is('submission_id', null);
   return query.order('updated_at', { ascending: false }).limit(1);
 }
 
 /**
- * Ranking roboczy (edycja / heat / finał): drag-and-drop, przesuwanie
- * strzałkami, sorter parowy. Ranking można zmieniać zawsze — także po oddaniu
- * głosu, który pozostaje zamrożony. Dla heatu/finału zawiera panel głosowania.
+ * Ranking roboczy (edycja / heat / finał / preselekcja): drag-and-drop,
+ * przesuwanie strzałkami, sorter parowy. Ranking można zmieniać zawsze — także
+ * po oddaniu głosu, który pozostaje zamrożony. Dla heatu/finału zawiera panel
+ * głosowania (chyba że hideVote).
  */
-export function RankingWorkspace({ edition, scope, heat }: {
+export function RankingWorkspace({ edition, scope, heat, preselection, hideVote = false }: {
   edition: editions;
   scope: ranking_scope_enum;
   heat?: heats;
+  /** Zamknięta preselekcja — dla scope = 'preselection'. */
+  preselection?: SubmissionView;
+  hideVote?: boolean;
 }) {
   const { user, profile } = useAuthAndProfile();
-  const heatId = scope === 'edition' ? null : heat?.id ?? null;
+  const heatId = scope === 'heat' || scope === 'final' ? heat?.id ?? null : null;
+  const submissionId = scope === 'preselection' ? preselection?.id ?? null : null;
+  const usesEditionRanking = scope === 'heat' || scope === 'final';
   const [items, setItems] = useState<RankItem[] | null>(null);
   const [order, setOrder] = useState<number[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -61,18 +119,24 @@ export function RankingWorkspace({ edition, scope, heat }: {
   const load = useCallback(async () => {
     if (!user) return;
     try {
-      const entries = await fetchEditionEntries(edition.id, ['accepted']);
-      const scoped = entries.filter((entry) => {
-        if (scope === 'heat') return entry.heat_id === heat?.id && !entry.is_host_entry;
-        if (scope === 'final') return entry.qualified_to_final || entry.is_host_entry;
-        return true;
-      }).sort((a, b) => (a.running_order ?? 999) - (b.running_order ?? 999) || entryLabel(a).localeCompare(entryLabel(b), 'pl'));
-      const rankItems = scoped.filter((entry) => entry.song).map((entry) => ({ songId: entry.song!.id, entry }));
+      let rankItems: RankItem[];
+      if (scope === 'preselection') {
+        rankItems = preselection ? itemsFromPreselection(preselection) : [];
+      } else {
+        const entries = await fetchEditionEntries(edition.id, ['accepted']);
+        const scoped = entries.filter((entry) => {
+          if (scope === 'heat') return entry.heat_id === heat?.id && !entry.is_host_entry;
+          if (scope === 'final') return entry.qualified_to_final || entry.is_host_entry;
+          return true;
+        }).sort((a, b) => (a.running_order ?? 999) - (b.running_order ?? 999) || entryLabel(a).localeCompare(entryLabel(b), 'pl'));
+        rankItems = scoped.filter((entry) => entry.song).map(itemFromEntry);
+      }
       setItems(rankItems);
 
+      const key = { userId: user.id, editionId: edition.id };
       const [savedOrder, savedEditionOrder] = await Promise.all([
-        loadSavedOrder(user.id, edition.id, scope, heatId),
-        scope === 'edition' ? Promise.resolve([]) : loadSavedOrder(user.id, edition.id, 'edition', null),
+        loadSavedOrder({ ...key, scope, heatId, submissionId }),
+        usesEditionRanking ? loadSavedOrder({ ...key, scope: 'edition', heatId: null, submissionId: null }) : Promise.resolve([]),
       ]);
       setEditionOrder(savedEditionOrder);
       const known = new Set(rankItems.map((item) => item.songId));
@@ -88,12 +152,12 @@ export function RankingWorkspace({ edition, scope, heat }: {
       setFeedback({ tone: 'danger', text: errorMessage(loadError) });
       setItems([]);
     }
-  }, [edition.id, heat?.id, heatId, scope, user]);
+  }, [edition.id, heat?.id, heatId, preselection, scope, submissionId, usesEditionRanking, user]);
 
   useLoad(load);
 
   const byId = useMemo(() => new Map((items ?? []).map((item) => [item.songId, item])), [items]);
-  const isOwn = useCallback((item: RankItem | undefined) => Boolean(item && item.entry.user_id === user?.id), [user?.id]);
+  const isOwn = useCallback((item: RankItem | undefined) => Boolean(item?.userId && item.userId === user?.id), [user?.id]);
 
   /** Podgląd punktów: własna piosenka jest pomijana przy przydziale. */
   const pointsPreview = useMemo(() => {
@@ -122,7 +186,7 @@ export function RankingWorkspace({ edition, scope, heat }: {
 
   const persist = useCallback(async (): Promise<boolean> => {
     if (!user) return false;
-    const { data: existing, error: findError } = await rankingQuery(user.id, edition.id, scope, heatId);
+    const { data: existing, error: findError } = await rankingQuery({ userId: user.id, editionId: edition.id, scope, heatId, submissionId });
     if (findError) throw findError;
     let rankingId = existing?.[0]?.id;
     if (rankingId) {
@@ -130,7 +194,7 @@ export function RankingWorkspace({ edition, scope, heat }: {
       if (error) throw error;
     } else {
       const { data, error } = await supabase.from('user_rankings')
-        .insert({ user_id: user.id, edition_id: edition.id, scope, heat_id: heatId })
+        .insert({ user_id: user.id, edition_id: edition.id, scope, heat_id: heatId, submission_id: submissionId })
         .select('id').single();
       if (error || !data) throw error ?? new Error('Nie utworzono rankingu.');
       rankingId = data.id;
@@ -143,7 +207,7 @@ export function RankingWorkspace({ edition, scope, heat }: {
     }
     setDirty(false);
     return true;
-  }, [edition.id, heatId, order, scope, user]);
+  }, [edition.id, heatId, order, scope, submissionId, user]);
 
   async function save() {
     setSaving(true);
@@ -187,16 +251,16 @@ export function RankingWorkspace({ edition, scope, heat }: {
       const ranked = order.map((songId) => byId.get(songId)).filter((item): item is RankItem => Boolean(item));
       const blob = await renderRankingPng({
         title: rankingTitle,
-        subtitle: `${editionName(edition.edition_number)}${heat && scope !== 'edition' ? ` · ${heat.name}` : ''} · ${ranked.length} piosenek`,
+        subtitle: `${editionName(edition.edition_number)}${scopeName ? ` · ${scopeName}` : ''} · ${ranked.length} piosenek`,
         author: profile?.display_name ?? null,
         items: ranked.map((item) => ({
-          country: item.entry.country ?? null,
-          countryName: item.entry.country?.name ?? '?',
-          title: item.entry.song?.title ?? '?',
-          artists: entryArtists(item.entry),
+          country: item.country,
+          countryName: item.country?.name ?? '?',
+          title: item.title,
+          artists: item.artists,
         })),
       });
-      downloadBlob(blob, `${fileSlug('ranking', editionName(edition.edition_number), scope === 'edition' ? 'edycja' : heat?.name ?? scope)}.png`);
+      downloadBlob(blob, `${fileSlug('ranking', editionName(edition.edition_number), scopeName ?? 'edycja')}.png`);
     } catch (exportError) {
       setFeedback({ tone: 'danger', text: `Nie udało się wyeksportować PNG: ${errorMessage(exportError)}` });
     } finally {
@@ -204,33 +268,36 @@ export function RankingWorkspace({ edition, scope, heat }: {
     }
   }
 
-  const title = scope === 'edition' ? 'Ranking całej edycji' : scope === 'final' ? `Ranking — ${heat?.name ?? 'Finał'}` : `Ranking — ${heat?.name}`;
+  const preselectionName = preselection
+    ? preselection.preselection_name || `Preselekcja ${submissionLabel(preselection)}`
+    : null;
+  /** Nazwa zakresu do podpisu PNG i nazwy pliku (null = cała edycja). */
+  const scopeName = scope === 'preselection' ? preselectionName : scope === 'edition' ? null : heat?.name ?? (scope === 'final' ? 'Finał' : null);
+  const title = scope === 'edition' ? 'Mój ranking całej edycji' : `Mój ranking — ${scopeName ?? ''}`;
   const sorterItems: SorterItem[] = order.map((songId) => {
     const item = byId.get(songId)!;
     return {
       id: String(songId),
-      title: item.entry.song?.title ?? '?',
-      subtitle: entryArtists(item.entry),
-      country: item.entry.country,
-      youtubeUrl: item.entry.song?.youtube_url ?? null,
-      recapSec: item.entry.song?.recap_timestamp_sec ?? null,
-      imageUrl: entryArtistRefs(item.entry).find((artist) => artist.imageUrl)?.imageUrl ?? null,
+      title: item.title,
+      subtitle: item.artists,
+      country: item.country,
+      youtubeUrl: item.youtubeUrl,
+      recapSec: item.recapSec,
+      imageUrl: item.imageUrl,
     };
   });
 
   return (
     <div className="space-y-4">
-      {heat && scope !== 'edition' && (
+      {heat && usesEditionRanking && !hideVote && (
         <VotePanel edition={edition} heat={heat} items={items} dirty={dirty} persist={persist} />
       )}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-bold text-white">{title}</h2>
-            <p className="text-xs text-slate-400">Przeciągnij wiersze lub użyj strzałek. {rules.length > 0 && 'Obok widać punkty, które przydzieli Twój głos (własna piosenka jest pomijana).'}</p>
-          </div>
+          <SectionHeading icon={ListOrdered} title={title}
+            subtitle={<>Przeciągnij wiersze lub użyj strzałek. {rules.length > 0 && 'Obok widać punkty, które przydzieli Twój głos (własna piosenka jest pomijana).'}</>} />
           <div className="flex flex-wrap gap-2">
-            {scope !== 'edition' && (
+            {usesEditionRanking && (
               <button type="button" onClick={copyFromEditionRanking} disabled={!fromEditionCount} className={buttonClass.ghost}
                 title={fromEditionCount ? 'Ułóż ten ranking w kolejności z Twojego rankingu całej edycji' : 'Najpierw ułóż i zapisz ranking całej edycji'}>
                 <ListOrdered className="h-3.5 w-3.5" /> Przepisz z rankingu edycji
@@ -254,7 +321,7 @@ export function RankingWorkspace({ edition, scope, heat }: {
           <div className="mt-4">
             <PairSorter
               items={sorterItems}
-              storageKey={`adsc-sorter:${user.id}:${edition.id}:${scope}:${heatId ?? 'edition'}`}
+              storageKey={`adsc-sorter:${user.id}:${edition.id}:${scope}:${heatId ?? submissionId ?? 'edition'}`}
               onClose={() => setSorterOpen(false)}
               onApply={(ids) => {
                 setOrder(ids.map(Number));
@@ -273,7 +340,6 @@ export function RankingWorkspace({ edition, scope, heat }: {
             const item = byId.get(songId);
             if (!item) return null;
             const own = isOwn(item);
-            const song = item.entry.song;
             return (
               <li key={songId}
                 draggable
@@ -285,18 +351,18 @@ export function RankingWorkspace({ edition, scope, heat }: {
                 className={`flex items-center gap-2 rounded-xl border p-2 transition ${overIndex === index && dragIndex !== index ? 'border-cyan-400/60 bg-cyan-500/10' : own ? 'border-amber-400/25 bg-amber-500/5' : 'border-white/10 bg-white/5'} ${dragIndex === index ? 'opacity-50' : ''}`}>
                 <GripVertical className="hidden h-4 w-4 shrink-0 cursor-grab text-slate-500 sm:block" aria-hidden="true" />
                 <span className="w-7 shrink-0 text-right text-xs font-bold text-slate-400">{index + 1}.</span>
-                <Flag country={item.entry.country} className="h-5 w-7" />
+                <Flag country={item.country} className="h-5 w-7" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-semibold text-white">{song?.title}</div>
+                  <div className="truncate text-sm font-semibold text-white">{item.title}</div>
                   <div className="truncate text-[11px] text-slate-400">
-                    {entryArtists(item.entry)} • {entryLabel(item.entry)}{own && <span className="ml-1 font-bold text-amber-300">(Twój kraj)</span>}
+                    {item.artists}{scope !== 'preselection' && <> • {item.label}</>}{own && <span className="ml-1 font-bold text-amber-300">(Twój kraj)</span>}
                   </div>
                 </div>
                 {pointsPreview.has(songId) && <span className="shrink-0 rounded-lg bg-fuchsia-500/15 px-2 py-1 text-xs font-black text-fuchsia-200">{pointsPreview.get(songId)} pkt</span>}
-                {song?.youtube_url && (
-                  <a href={youtubeAtTimestamp(song.youtube_url, song.recap_timestamp_sec)} target="_blank" rel="noreferrer"
+                {item.youtubeUrl && (
+                  <a href={youtubeAtTimestamp(item.youtubeUrl, item.recapSec)} target="_blank" rel="noreferrer"
                     className="hidden shrink-0 items-center gap-1 text-[11px] text-cyan-300 hover:underline sm:inline-flex" title="YouTube (recap)">
-                    <ExternalLink className="h-3 w-3" />{secondsToTimestamp(song.recap_timestamp_sec)}
+                    <ExternalLink className="h-3 w-3" />{secondsToTimestamp(item.recapSec)}
                   </a>
                 )}
                 <div className="flex shrink-0 gap-1">
@@ -327,6 +393,7 @@ function VotePanel({ edition, heat, items, dirty, persist }: {
   const [confirmed, setConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const now = useNow(30000);
 
   const loadVote = useCallback(async () => {
     if (!user) return;
@@ -344,7 +411,7 @@ function VotePanel({ edition, heat, items, dirty, persist }: {
 
   /** Kategoria głosu — informacyjnie; serwer wylicza ją sam w submit_vote_from_ranking. */
   const bucket: vote_bucket_enum = (() => {
-    const competing = items.some((item) => item.entry.user_id === user?.id);
+    const competing = items.some((item) => item.userId === user?.id);
     if (heat.is_final) return competing ? 'final_jury' : 'final_tele';
     if (edition.host_user_id === user?.id) return 'host_jury';
     return competing ? 'heat_jury' : 'non_heat_voter';
@@ -368,17 +435,29 @@ function VotePanel({ edition, heat, items, dirty, persist }: {
   }
 
   if (!loaded) return null;
+  const { opensAt, closesAt } = heatVotingWindow(edition, heat);
+  const status = heat.voting_open
+    ? {
+      icon: Clock3,
+      text: closesAt ? `Głosowanie otwarte do ${formatDateTime(closesAt)} (${relativeTime(closesAt, now)})` : 'Głosowanie otwarte',
+      tone: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-100',
+    }
+    : !heat.results_published && opensAt && new Date(opensAt).getTime() > now
+      ? { icon: Clock3, text: `Głosowanie od ${formatDateTime(opensAt)} (${relativeTime(opensAt, now)})`, tone: 'border-cyan-400/30 bg-cyan-500/10 text-cyan-100' }
+      : { icon: Lock, text: 'Głosowanie zamknięte', tone: 'border-white/10 bg-white/5 text-slate-300' };
+  const StatusIcon = status.icon;
   const songName = (songId: number) => {
-    const item = items.find((candidate) => candidate.entry.songs.some((song) => song.id === songId));
-    return item ? `${entryLabel(item.entry)} — ${item.entry.songs.find((song) => song.id === songId)?.title ?? ''}` : 'Utwór spoza listy';
+    const entry = items.find((candidate) => candidate.entry?.songs.some((song) => song.id === songId))?.entry;
+    return entry ? `${entryLabel(entry)} — ${entry.songs.find((song) => song.id === songId)?.title ?? ''}` : 'Utwór spoza listy';
   };
 
   return (
     <Card className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold text-white">Głosowanie — {heat.name}</h2>
-        <span className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-300">Twoja rola: {BUCKET_LABELS[bucket]}</span>
-      </div>
+      <SectionHeading icon={Vote} title={`Moje głosy — ${heat.name}`} subtitle={`Twoja rola: ${BUCKET_LABELS[bucket]}`}>
+        <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold ${status.tone}`}>
+          <StatusIcon className="h-3.5 w-3.5" /> {status.text}
+        </span>
+      </SectionHeading>
       {vote ? (
         <>
           <Notice tone="success">Głos oddany {formatDateTime(vote.submitted_at)} — jest zamrożony i nie można go zmienić.</Notice>

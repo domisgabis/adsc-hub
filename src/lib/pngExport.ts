@@ -192,7 +192,8 @@ export function fileSlug(...parts: string[]): string {
 export type MatrixBadge = 'Q' | 'HOST' | 'DSQ' | 'DNF';
 
 export interface MatrixImageRow {
-  rank: number;
+  /** null — miejsce ukryte (np. finalista w widoku Q/NQ). */
+  rank: number | null;
   country: countries | null;
   name: string;
   nick: string | null;
@@ -202,6 +203,8 @@ export interface MatrixImageRow {
   cells: Array<{ value: number | null; zeroed: boolean }>;
   /** Wartości kolumn końcowych (JURY, TELE, SUMA, ROTW) w kolejności `trailing`. */
   trailing: string[];
+  /** Mały znacznik nad sumą (kolumna `strong`), np. „−7 pkt do Q”. */
+  sumNote?: string;
 }
 
 export interface MatrixImageSpec {
@@ -276,7 +279,7 @@ export async function renderMatrixPng(spec: MatrixImageSpec): Promise<Blob> {
     ctx.fillStyle = COLORS.line;
     ctx.fillRect(tableX, y, tableW, 1);
 
-    text(ctx, String(row.rank), tableX + rankW / 2, mid, { font: font(800, 15), color: row.rank <= 3 && row.tone !== 'dsq' && row.tone !== 'dnf' ? COLORS.gold : '#cbd5e1', align: 'center' });
+    text(ctx, row.rank == null ? '—' : String(row.rank), tableX + rankW / 2, mid, { font: font(800, 15), color: row.rank != null && row.rank <= 3 && row.tone !== 'dsq' && row.tone !== 'dnf' ? COLORS.gold : '#cbd5e1', align: 'center' });
     const infoX = tableX + rankW + 6;
     drawFlag(ctx, flags, row.country, infoX, mid - 11, 33, 22);
     const nameX = infoX + 43;
@@ -319,7 +322,15 @@ export async function renderMatrixPng(spec: MatrixImageSpec): Promise<Blob> {
     }
     spec.trailing.forEach((column, columnIndex) => {
       const value = row.trailing[columnIndex] ?? '';
-      text(ctx, value, cx + trailW - 10, mid, {
+      const note = column.strong ? row.sumNote : undefined;
+      if (note) {
+        ctx.font = font(800, 9);
+        const w = Math.min(trailW - 4, ctx.measureText(note).width + 8);
+        const right = cx + trailW - 6;
+        roundRect(ctx, right - w, mid - 20, w, 14, 4, 'rgba(245,158,11,0.18)');
+        text(ctx, note, right - w / 2, mid - 13, { font: font(800, 9), color: COLORS.gold, align: 'center', maxWidth: w - 4 });
+      }
+      text(ctx, value, cx + trailW - 10, note ? mid + 8 : mid, {
         font: font(column.strong ? 800 : 600, column.strong ? 16 : 13),
         color: column.accent ? COLORS.violet : column.strong ? COLORS.text : '#e2e8f0',
         align: 'right',

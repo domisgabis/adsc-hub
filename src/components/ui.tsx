@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, Search, ShieldAlert, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, Search, ShieldAlert, X, type LucideIcon } from 'lucide-react';
 import { inputClass } from '../lib/styles';
 import type { countries } from '../types/database';
 
@@ -55,6 +55,8 @@ export interface TabItem<T extends string | number> {
   id: T;
   label: string;
   accent?: boolean;
+  /** Kropka „teraz” — tu toczy się bieżący etap. */
+  live?: boolean;
 }
 
 export function Tabs<T extends string | number>({ tabs, active, onChange }: { tabs: TabItem<T>[]; active: T; onChange: (id: T) => void }) {
@@ -71,9 +73,43 @@ export function Tabs<T extends string | number>({ tabs, active, onChange }: { ta
             ? tab.accent ? 'border-fuchsia-400/45 bg-fuchsia-500/20 text-white' : 'border-cyan-400/40 bg-cyan-500/15 text-white'
             : tab.accent ? 'border-fuchsia-400/25 text-fuchsia-200 hover:bg-fuchsia-500/10' : 'border-white/10 text-slate-300 hover:bg-white/5'}`}
         >
-          {tab.label}
+          {tab.live ? (
+            <span className="inline-flex items-center gap-1.5">
+              {tab.label}
+              <span className="relative flex h-2 w-2" title="Bieżący etap">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+              </span>
+            </span>
+          ) : tab.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Wyraźny nagłówek sekcji (np. na stronie heatu: wyniki / moje głosy / mój ranking).
+ * `children` — elementy po prawej stronie (przyciski, plakietki).
+ */
+export function SectionHeading({ icon: Icon, title, subtitle, children }: {
+  icon: LucideIcon;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-400/30 bg-gradient-to-br from-fuchsia-500/20 to-cyan-500/20">
+          <Icon className="h-5 w-5 text-cyan-200" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-lg font-extrabold leading-tight text-white">{title}</h2>
+          {subtitle && <div className="text-xs text-slate-400">{subtitle}</div>}
+        </div>
+      </div>
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
 }

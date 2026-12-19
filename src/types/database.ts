@@ -58,7 +58,7 @@ export type submission_kind_enum = 'internal' | 'preselection' | 'preselection_w
 /** Sposób przeprowadzenia preselekcji: głosowanie w hubie albo wyniki z zewnątrz. */
 export type preselection_mode_enum = 'hub' | 'external';
 
-export type ranking_scope_enum = 'edition' | 'heat' | 'final';
+export type ranking_scope_enum = 'edition' | 'heat' | 'final' | 'preselection';
 
 export type vote_bucket_enum =
   | 'heat_jury'
@@ -238,6 +238,8 @@ export interface submissions {
   preselection_name: string | null;
   preselection_mode: preselection_mode_enum | null;
   preselection_closed_at: string | null;
+  /** Termin preselekcji: koniec głosowania w hubie / termin wyników zewnętrznych. */
+  preselection_voting_closes_at: string | null;
   /** Dla zgłoszenia zwycięzcy: preselekcja, z której pochodzi. */
   parent_submission_id: number | null;
   /** Entry utworzone po akceptacji. */
@@ -285,6 +287,8 @@ export interface user_rankings {
   edition_id: number;
   scope: ranking_scope_enum;
   heat_id: number | null;
+  /** Ranking preselekcji: zgłoszenie preselekcji. */
+  submission_id: number | null;
   updated_at: string;
 }
 
@@ -488,6 +492,10 @@ export interface Database {
       };
       set_preselection_mode: {
         Args: { p_submission_id: number; p_mode: preselection_mode_enum };
+        Returns: undefined;
+      };
+      set_preselection_deadline: {
+        Args: { p_submission_id: number; p_closes_at: string };
         Returns: undefined;
       };
       close_preselection: {

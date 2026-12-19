@@ -5,12 +5,12 @@ import { supabase } from '../lib/supabase';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { useNow } from '../hooks/useNow';
 import { banScopeLabel, buildEntryViews, entryArtistRefs, isBannedFor, loadCurrentEdition, type EntryView } from '../lib/data';
-import { editionName, ENTRY_STATUS_LABELS, isAtLeast, STATUS_LABELS, youtubeId } from '../lib/format';
+import { editionPath, loadEditionTodos, type EditionTodo } from '../lib/editionStage';
+import { editionName, STATUS_LABELS, youtubeId } from '../lib/format';
 import { Notice } from '../components/ui';
 import { ArtistLinks, EditionLink, ParticipantBadge, SongLink } from '../components/links';
 import type { editions } from '../types/database';
 
-type Todo = { label: string; done: boolean; to: string };
 type SongOfDay = { entry: EntryView; edition: editions | null };
 
 /**
@@ -34,7 +34,7 @@ export function HomePage() {
   const { user, profile } = useAuthAndProfile();
   const now = useNow(1000);
   const [edition, setEdition] = useState<editions | null>(null);
-  const [todos, setTodos] = useState<Todo[]>([]);
+  const [todos, setTodos] = useState<EditionTodo[]>([]);
   const [song, setSong] = useState<SongOfDay | null>(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -53,50 +53,8 @@ export function HomePage() {
         setLoaded(true);
         return;
       }
-      const base = `/editions/${current.id}`;
-      const [{ data: heatRows }, { data: myEntry }, { data: rankings }, { data: odds }] = await Promise.all([
-        supabase.from('heats').select('*').eq('edition_id', current.id).order('heat_number'),
-        supabase.from('submissions').select('*').eq('edition_id', current.id).eq('user_id', user.id).neq('kind', 'preselection_winner').maybeSingle(),
-        supabase.from('user_rankings').select('id,scope,heat_id').eq('edition_id', current.id).eq('user_id', user.id),
-        supabase.from('bookmaker_odds').select('id').eq('edition_id', current.id).eq('voter_user_id', user.id).limit(1),
-      ]);
-      const heats = heatRows ?? [];
-      const openHeats = heats.filter((heat) => heat.voting_open);
-      const { data: myVotes } = openHeats.length
-        ? await supabase.from('votes').select('heat_id').eq('voter_user_id', user.id).in('heat_id', openHeats.map((heat) => heat.id))
-        : { data: [] as Array<{ heat_id: string | null }> };
+      const list = await loadEditionTodos(current, user.id, profile);
       if (!active) return;
-
-      const list: Todo[] = [];
-      const banned = isBannedFor(profile, current.edition_number);
-      if (current.status === 'submissions_open' && !banned) {
-        list.push({
-          label: myEntry ? `Zgłoszenie: ${ENTRY_STATUS_LABELS[myEntry.status]}` : 'Wyślij zgłoszenie do edycji',
-          done: Boolean(myEntry && (myEntry.status === 'submitted' || myEntry.status === 'accepted')),
-          to: `${base}?tab=submission`,
-        });
-        list.push({ label: 'Przejrzyj preselekcje i zagłosuj', done: false, to: `${base}?tab=preselections` });
-      }
-      if (isAtLeast(current.status, 'heats_draw')) {
-        list.push({
-          label: 'Ułóż ranking całej edycji',
-          done: (rankings ?? []).some((ranking) => ranking.scope === 'edition'),
-          to: `${base}?tab=rankings&sub=edition`,
-        });
-      }
-      for (const heat of openHeats) {
-        list.push({
-          label: `Oddaj głos — ${heat.name}`,
-          done: (myVotes ?? []).some((vote) => vote.heat_id === heat.id),
-          to: `${base}?tab=rankings&sub=${heat.is_final ? 'final' : `heat-${heat.id}`}`,
-        });
-      }
-      if (current.bookmaker_open && !current.bookmaker_published) {
-        list.push({ label: 'Obstaw bukmacherkę', done: (odds?.length ?? 0) > 0, to: `${base}?tab=bookmaker` });
-      }
-      if (current.status === 'results_published') {
-        list.push({ label: 'Sprawdź wyniki edycji', done: false, to: `${base}?tab=results` });
-      }
       setTodos(list);
       setLoaded(true);
     })();
@@ -135,7 +93,7 @@ export function HomePage() {
           )}
           <div className="mt-4 space-y-2">
             {todos.map((todo) => (
-              <Link key={todo.label} to={todo.to}
+              <Link key={todo.label} to={editionPath(edition!.id, todo.tab, todo.sub)}
                 className={`flex items-center gap-3 rounded-xl border px-3 py-3 transition hover:bg-white/[0.06] ${todo.done ? 'border-emerald-500/25 bg-emerald-500/10' : 'border-white/10 bg-white/[0.03]'}`}>
                 {todo.done ? <Check className="h-5 w-5 shrink-0 text-emerald-400" /> : <Circle className="h-5 w-5 shrink-0 text-slate-600" />}
                 <span className={`flex-1 text-sm ${todo.done ? 'text-slate-400 line-through' : 'text-slate-100'}`}>{todo.label}</span>
