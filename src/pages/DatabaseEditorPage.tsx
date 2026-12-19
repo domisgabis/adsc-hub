@@ -592,7 +592,7 @@ function ArtistEditor({ artist, data, notify, onChanged, onOpenSong }: {
             {artist.country ? <><Flag country={artist.country} className="h-3 w-4.5" /> {artist.country.name}</> : 'Narodowość nieznana'}
           </p>
         </div>
-        <Link to={`/artists/${artist.id}`} className={buttonClass.ghost}><ExternalLink className="h-3.5 w-3.5" /> Strona</Link>
+        <Link to={`/artists/${artist.id}`} target="_blank" rel="noopener" className={buttonClass.ghost} title="Otwiera się w nowej karcie"><ExternalLink className="h-3.5 w-3.5" /> Strona</Link>
       </div>
 
       <Field label="Nazwa">
@@ -720,7 +720,7 @@ function SongEditor({ song, data, notify, onChanged, onOpenArtist }: {
             {song.candidate && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-200">kandydatka preselekcji</span>}
           </p>
         </div>
-        <Link to={`/songs/${song.id}`} className={buttonClass.ghost}><ExternalLink className="h-3.5 w-3.5" /> Strona</Link>
+        <Link to={`/songs/${song.id}`} target="_blank" rel="noopener" className={buttonClass.ghost} title="Otwiera się w nowej karcie"><ExternalLink className="h-3.5 w-3.5" /> Strona</Link>
       </div>
 
       {videoId && (
