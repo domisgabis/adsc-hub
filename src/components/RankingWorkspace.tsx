@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronsUp, ExternalLink, GripVertical, ImageDown, Shuffle } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronsUp, ExternalLink, GripVertical, ImageDown, ListOrdered, Shuffle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
-import { entryArtists, entryLabel, fetchEditionEntries, isBannedFor, type EntryView } from '../lib/data';
+import { entryArtistRefs, entryArtists, entryLabel, fetchEditionEntries, isBannedFor, type EntryView } from '../lib/data';
 import { BUCKET_LABELS, editionName, errorMessage, formatDateTime, secondsToTimestamp, youtubeAtTimestamp } from '../lib/format';
 import { downloadBlob, fileSlug, renderRankingPng } from '../lib/pngExport';
 import { buttonClass } from '../lib/styles';
@@ -12,6 +12,15 @@ import { Card, Flag, FeedbackNotice, Loading, Notice, type Feedback } from './ui
 import type { editions, heat_point_rules, heats, ranking_scope_enum, vote_bucket_enum, vote_items, votes } from '../types/database';
 
 type RankItem = { songId: number; entry: EntryView };
+
+const OVERWRITE_WARNING = 'To nadpisze Twój aktualny ranking. Kontynuować?';
+
+async function loadSavedOrder(userId: string, editionId: number, scope: ranking_scope_enum, heatId: number | null): Promise<number[]> {
+  const { data: rankingRows } = await rankingQuery(userId, editionId, scope, heatId);
+  if (!rankingRows?.[0]) return [];
+  const { data: savedItems } = await supabase.from('user_ranking_items').select('*').eq('ranking_id', rankingRows[0].id).order('position');
+  return (savedItems ?? []).map((item) => item.song_id);
+}
 
 function rankingQuery(userId: string, editionId: number, scope: ranking_scope_enum, heatId: number | null) {
   let query = supabase
@@ -46,6 +55,8 @@ export function RankingWorkspace({ edition, scope, heat }: {
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const [sorterOpen, setSorterOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  /** Zapisany ranking całej edycji (id piosenek) — źródło dla „Przepisz z rankingu edycji”. */
+  const [editionOrder, setEditionOrder] = useState<number[]>([]);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -59,12 +70,11 @@ export function RankingWorkspace({ edition, scope, heat }: {
       const rankItems = scoped.filter((entry) => entry.song).map((entry) => ({ songId: entry.song!.id, entry }));
       setItems(rankItems);
 
-      const { data: rankingRows } = await rankingQuery(user.id, edition.id, scope, heatId);
-      let savedOrder: number[] = [];
-      if (rankingRows?.[0]) {
-        const { data: savedItems } = await supabase.from('user_ranking_items').select('*').eq('ranking_id', rankingRows[0].id).order('position');
-        savedOrder = (savedItems ?? []).map((item) => item.song_id);
-      }
+      const [savedOrder, savedEditionOrder] = await Promise.all([
+        loadSavedOrder(user.id, edition.id, scope, heatId),
+        scope === 'edition' ? Promise.resolve([]) : loadSavedOrder(user.id, edition.id, 'edition', null),
+      ]);
+      setEditionOrder(savedEditionOrder);
       const known = new Set(rankItems.map((item) => item.songId));
       const kept = savedOrder.filter((id) => known.has(id));
       setOrder([...kept, ...rankItems.map((item) => item.songId).filter((id) => !kept.includes(id))]);
@@ -150,6 +160,27 @@ export function RankingWorkspace({ edition, scope, heat }: {
 
   if (!items) return <Loading label="Wczytywanie rankingu..." />;
 
+  /** Piosenki tego zakresu, które są w zapisanym rankingu edycji. */
+  const fromEditionCount = order.filter((songId) => editionOrder.includes(songId)).length;
+
+  function copyFromEditionRanking() {
+    if (!window.confirm(OVERWRITE_WARNING)) return;
+    const position = new Map(editionOrder.map((songId, index) => [songId, index]));
+    // Kolejność jak w rankingu edycji; piosenki spoza niego zostają na końcu w obecnej kolejności.
+    setOrder((current) => [
+      ...current.filter((songId) => position.has(songId)).sort((a, b) => position.get(a)! - position.get(b)!),
+      ...current.filter((songId) => !position.has(songId)),
+    ]);
+    setDirty(true);
+    setSorterOpen(false);
+    setFeedback({ tone: 'info', text: `Ranking ułożony według rankingu całej edycji${fromEditionCount < order.length ? ` (${order.length - fromEditionCount} piosenek spoza niego dodano na końcu)` : ''} — zapisz ranking.` });
+  }
+
+  function toggleSorter() {
+    if (!sorterOpen && !window.confirm(OVERWRITE_WARNING)) return;
+    setSorterOpen((open) => !open);
+  }
+
   async function exportPng(rankingTitle: string) {
     setExporting(true);
     try {
@@ -183,6 +214,7 @@ export function RankingWorkspace({ edition, scope, heat }: {
       country: item.entry.country,
       youtubeUrl: item.entry.song?.youtube_url ?? null,
       recapSec: item.entry.song?.recap_timestamp_sec ?? null,
+      imageUrl: entryArtistRefs(item.entry).find((artist) => artist.imageUrl)?.imageUrl ?? null,
     };
   });
 
@@ -198,7 +230,13 @@ export function RankingWorkspace({ edition, scope, heat }: {
             <p className="text-xs text-slate-400">Przeciągnij wiersze lub użyj strzałek. {rules.length > 0 && 'Obok widać punkty, które przydzieli Twój głos (własna piosenka jest pomijana).'}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setSorterOpen((open) => !open)} disabled={order.length < 2 || order.length > MAX_SORTER_ITEMS}
+            {scope !== 'edition' && (
+              <button type="button" onClick={copyFromEditionRanking} disabled={!fromEditionCount} className={buttonClass.ghost}
+                title={fromEditionCount ? 'Ułóż ten ranking w kolejności z Twojego rankingu całej edycji' : 'Najpierw ułóż i zapisz ranking całej edycji'}>
+                <ListOrdered className="h-3.5 w-3.5" /> Przepisz z rankingu edycji
+              </button>
+            )}
+            <button type="button" onClick={toggleSorter} disabled={order.length < 2 || order.length > MAX_SORTER_ITEMS}
               className="inline-flex items-center gap-2 rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs font-bold text-violet-100 disabled:opacity-45"
               title={order.length > MAX_SORTER_ITEMS ? `Sorter obsługuje do ${MAX_SORTER_ITEMS} pozycji` : undefined}>
               <Shuffle className="h-3.5 w-3.5" /> Sorter parowy

@@ -15,7 +15,7 @@ export type EntryView = entries & {
   artistRefsBySong: Map<number, ArtistRef[]>;
 };
 
-export type ArtistRef = { id: number; name: string; country?: countries | null };
+export type ArtistRef = { id: number; name: string; country?: countries | null; imageUrl?: string | null };
 
 /** Maksymalna liczba wierszy zwracana przez PostgREST w jednym zapytaniu. */
 const PAGE_SIZE = 1000;
@@ -94,11 +94,12 @@ export async function loadArtistRefsForSongs(songIds: number[]): Promise<Map<num
   }))).flat();
   const artistIds = Array.from(new Set(linkRows.map((link) => link.artist_id)));
   const artistRows = (await Promise.all(chunk(artistIds).map(async (ids) => {
-    const { data, error } = await supabase.from('artists').select('id,canonical_name,country_id').in('id', ids);
+    const { data, error } = await supabase.from('artists').select('id,canonical_name,country_id,image_url').in('id', ids);
     if (error) throw error;
     return data ?? [];
   }))).flat();
   const names = new Map(artistRows.map((artist) => [artist.id, artist.canonical_name]));
+  const images = new Map(artistRows.map((artist) => [artist.id, artist.image_url]));
   const countryIds = artistRows.map((artist) => artist.country_id).filter((value): value is number => value != null);
   const countryMap = countryIds.length ? await loadCountries(countryIds) : new Map<number, countries>();
   const countryOf = new Map(artistRows.map((artist) => [artist.id, artist.country_id != null ? countryMap.get(artist.country_id) ?? null : null]));
@@ -107,7 +108,7 @@ export async function loadArtistRefsForSongs(songIds: number[]): Promise<Map<num
     const name = names.get(link.artist_id);
     if (!name) continue;
     const list = result.get(link.song_id) ?? [];
-    list.push({ id: link.artist_id, name, country: countryOf.get(link.artist_id) ?? null });
+    list.push({ id: link.artist_id, name, country: countryOf.get(link.artist_id) ?? null, imageUrl: images.get(link.artist_id) ?? null });
     result.set(link.song_id, list);
   }
   return result;
