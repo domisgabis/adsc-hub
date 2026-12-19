@@ -148,7 +148,7 @@ export async function loadEditionTodos(
   ]);
   const heatList = heatRows ?? [];
   const openHeats = heatList.filter((heat) => heat.voting_open);
-  const openPreselections = (preselections ?? []).filter((item) => item.user_id !== userId && preselectionVotingOpen(item, now));
+  const openPreselections = (preselections ?? []).filter((item) => preselectionVotingOpen(item, now));
   const [{ data: myVotes }, { data: myPreselectionVotes }] = await Promise.all([
     openHeats.length
       ? supabase.from('votes').select('heat_id').eq('voter_user_id', userId).in('heat_id', openHeats.map((heat) => heat.id))
@@ -174,14 +174,14 @@ export async function loadEditionTodos(
   if (mine?.kind === 'preselection' && mine.status === 'accepted' && (edition.status === 'submissions_open' || edition.status === 'submissions_review')) {
     if (!mine.preselection_closed_at) {
       list.push({
-        label: mine.preselection_mode ? 'Zamknij swoją preselekcję i ogłoś zwycięzcę' : 'Wybierz sposób przeprowadzenia swojej preselekcji',
+        label: mine.preselection_mode ? 'Zamknij swoje preselekcje i ogłoś zwycięzcę' : 'Wybierz sposób przeprowadzenia swoich preselekcji',
         done: false,
         tab: 'submit',
         deadline: mine.preselection_voting_closes_at,
       });
     } else {
       list.push({
-        label: 'Zgłoś zwycięzcę swojej preselekcji',
+        label: 'Zgłoś zwycięzcę swoich preselekcji',
         done: Boolean(myWinner && (myWinner.status === 'submitted' || myWinner.status === 'accepted')),
         tab: 'submit',
       });

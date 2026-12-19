@@ -52,7 +52,7 @@ export type entry_status_enum =
 
 export type song_role_enum = 'primary' | 'backup' | 'preselection_candidate';
 
-/** Rodzaj zgłoszenia: wybór wewnętrzny, preselekcja, zgłoszenie zwycięzcy preselekcji. */
+/** Rodzaj zgłoszenia: wybór wewnętrzny, preselekcje, zgłoszenie zwycięzcy preselekcji. */
 export type submission_kind_enum = 'internal' | 'preselection' | 'preselection_winner';
 
 /** Sposób przeprowadzenia preselekcji: głosowanie w hubie albo wyniki z zewnątrz. */
@@ -188,7 +188,7 @@ export interface entries {
   running_order: number | null;
   /** Kolejność występu w finale. */
   final_running_order: number | null;
-  /** Nazwa preselekcji; NULL = „Preselekcja <kraj>”. */
+  /** Nazwa preselekcji; NULL = „Preselekcje — <kraj>”. */
   preselection_name: string | null;
   qualified_to_final: boolean | null;
   is_dsq: boolean;
@@ -205,8 +205,8 @@ export interface entries {
 }
 
 /**
- * Prawdziwa piosenka: piosenka entry albo (entry_id = NULL) kandydatka
- * zamkniętej preselekcji.
+ * Prawdziwa piosenka: piosenka entry albo (entry_id = NULL) kandydat
+ * zamkniętych preselekcji.
  */
 export interface entry_songs {
   id: number;
@@ -240,7 +240,8 @@ export interface submissions {
   preselection_closed_at: string | null;
   /** Termin preselekcji: koniec głosowania w hubie / termin wyników zewnętrznych. */
   preselection_voting_closes_at: string | null;
-  /** Dla zgłoszenia zwycięzcy: preselekcja, z której pochodzi. */
+  preselection_points: number[] | null;
+  /** Dla zgłoszenia zwycięzcy: preselekcje, z których pochodzi. */
   parent_submission_id: number | null;
   /** Entry utworzone po akceptacji. */
   entry_id: number | null;
@@ -277,6 +278,8 @@ export interface preselection_votes {
   submission_id: number;
   submission_song_id: number;
   voter_user_id: string;
+  voter_country_id: number | null;
+  rank_position: number;
   points: number;
   created_at: string;
 }
@@ -491,7 +494,11 @@ export interface Database {
         Returns: undefined;
       };
       set_preselection_mode: {
-        Args: { p_submission_id: number; p_mode: preselection_mode_enum };
+        Args: { p_submission_id: number; p_mode: preselection_mode_enum; p_points?: number[] };
+        Returns: undefined;
+      };
+      submit_preselection_vote_from_ranking: {
+        Args: { p_submission_id: number };
         Returns: undefined;
       };
       set_preselection_deadline: {

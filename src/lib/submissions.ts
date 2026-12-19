@@ -9,9 +9,9 @@ export type SubmissionSongView = submission_songs & { artists: ArtistRef[] };
 export type SubmissionView = submissions & {
   country: countries | null;
   displayName: string | null;
-  /** Piosenki: główna, kandydatki (wg miejsca), zapasowe (wg priorytetu). */
+  /** Piosenki: główna, kandydaci (wg miejsca), zapasowe (wg priorytetu). */
   songs: SubmissionSongView[];
-  /** Piosenka główna (wybór wewnętrzny / zwycięzca) albo zwyciężczyni preselekcji. */
+  /** Piosenka główna (wybór wewnętrzny / zwycięzca) albo zwycięzca preselekcji. */
   primary: SubmissionSongView | null;
   candidates: SubmissionSongView[];
   backups: SubmissionSongView[];
@@ -19,7 +19,7 @@ export type SubmissionView = submissions & {
 
 export const SUBMISSION_KIND_LABELS: Record<submission_kind_enum, string> = {
   internal: 'Wybór wewnętrzny',
-  preselection: 'Preselekcja',
+  preselection: 'Preselekcje',
   preselection_winner: 'Zwycięzca preselekcji',
 };
 
@@ -40,7 +40,7 @@ export async function loadSubmissionArtists(songIds: number[]): Promise<Map<numb
   }))).flat();
   const artistIds = Array.from(new Set(links.map((link) => link.artist_id)));
   const artistRows = (await Promise.all(chunk(artistIds).map(async (ids) => {
-    const { data, error } = await supabase.from('artists').select('id,canonical_name,country_id').in('id', ids);
+    const { data, error } = await supabase.from('artists').select('id,canonical_name,country_id,image_url').in('id', ids);
     if (error) throw error;
     return data ?? [];
   }))).flat();
@@ -52,7 +52,12 @@ export async function loadSubmissionArtists(songIds: number[]): Promise<Map<numb
     const artist = byId.get(link.artist_id);
     if (!artist) continue;
     const list = result.get(link.submission_song_id) ?? [];
-    list.push({ id: artist.id, name: artist.canonical_name, country: artist.country_id != null ? countryMap.get(artist.country_id) ?? null : null });
+    list.push({
+      id: artist.id,
+      name: artist.canonical_name,
+      country: artist.country_id != null ? countryMap.get(artist.country_id) ?? null : null,
+      imageUrl: artist.image_url ?? null,
+    });
     result.set(link.submission_song_id, list);
   }
   return result;

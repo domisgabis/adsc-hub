@@ -10,10 +10,11 @@ import {
   type ArtistRef, type EntryView,
 } from '../lib/data';
 import { buildSubmissionViews, type SubmissionSongView, type SubmissionView } from '../lib/submissions';
+import { editionPath } from '../lib/editionStage';
 import { editionName, errorMessage, youtubeId } from '../lib/format';
 import { computeHeatStandings, entriesForHeat, loadEditionResultsData, type HeatStandings, type MatrixColumn, type StandingRow } from '../lib/results';
 import { Card, Flag, Loading, Notice } from '../components/ui';
-import { ArtistLinks, EditInDatabaseLink, EditionLink, ParticipantBadge, SongLink } from '../components/links';
+import { ArtistLinks, EditInDatabaseLink, EditionLink, ParticipantBadge } from '../components/links';
 import { useReportSource } from '../hooks/useReportSource';
 import type { countries, editions, entry_songs, heats } from '../types/database';
 
@@ -23,12 +24,12 @@ type ContestSection = { kind: 'contest'; song: entry_songs; entry: EntryView; ed
 
 type PreselectionSection = {
   kind: 'preselection';
-  /** Ta piosenka jako kandydatka tej preselekcji. */
+  /** Ta piosenka jako kandydat tych preselekcji. */
   candidate: SubmissionSongView;
   submission: SubmissionView;
   edition: editions;
   /** Kraje, które głosowały na tę piosenkę (tylko głosowanie w hubie). */
-  voters: countries[];
+  voters: PreselectionVoter[];
 };
 
 type Participant = Pick<EntryView, 'user_id' | 'country' | 'country_id' | 'displayName'>;
@@ -205,14 +206,23 @@ async function loadStages(entry: EntryView, edition: editions, isAdmin: boolean)
     .sort((a, b) => Number(b.standings.heat.is_final) - Number(a.standings.heat.is_final));
 }
 
-async function loadPreselectionVoters(submission: SubmissionView, candidate: SubmissionSongView): Promise<countries[]> {
+type PreselectionVoter = { country: countries; points: number };
+
+/** Punkty od poszczególnych głosujących (kraj z chwili głosowania), od najwyższych. */
+async function loadPreselectionVoters(submission: SubmissionView, candidate: SubmissionSongView): Promise<PreselectionVoter[]> {
   if (submission.preselection_mode !== 'hub') return [];
-  const { data: votes } = await supabase.from('preselection_votes').select('voter_user_id').eq('submission_song_id', candidate.id);
-  const profiles = await loadProfileNames((votes ?? []).map((vote) => vote.voter_user_id));
-  const countryIds = Array.from(profiles.values()).map((item) => item.country_id).filter((value): value is number => value != null);
+  const { data: votes } = await supabase.from('preselection_votes').select('voter_user_id, voter_country_id, points')
+    .eq('submission_song_id', candidate.id).gt('points', 0);
+  const rows = votes ?? [];
+  const missing = rows.filter((vote) => vote.voter_country_id == null).map((vote) => vote.voter_user_id);
+  const profiles = missing.length ? await loadProfileNames(missing) : new Map<string, { display_name: string; country_id: number | null }>();
+  const countryOf = (vote: (typeof rows)[number]) => vote.voter_country_id ?? profiles.get(vote.voter_user_id)?.country_id ?? null;
+  const countryIds = rows.map(countryOf).filter((value): value is number => value != null);
   const countryMap = countryIds.length ? await loadCountries(countryIds) : new Map<number, countries>();
-  return countryIds.map((countryId) => countryMap.get(countryId)).filter((item): item is countries => !!item)
-    .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  return rows.flatMap((vote) => {
+    const country = countryMap.get(countryOf(vote) ?? -1);
+    return country ? [{ country, points: vote.points }] : [];
+  }).sort((a, b) => b.points - a.points || a.country.name.localeCompare(b.country.name, 'pl'));
 }
 
 function SectionHeader({ edition, entry, subtitle }: { edition: editions; entry: Participant; subtitle?: ReactNode }) {
@@ -303,50 +313,36 @@ function PointsFrom({ title, columns, row }: { title: string; columns: MatrixCol
 
 function PreselectionBlock({ section }: { section: PreselectionSection }) {
   const { candidate, submission, edition, voters } = section;
-  const name = submission.preselection_name || `Preselekcja ${submission.country?.name ?? ''}`.trim();
   const hub = submission.preselection_mode === 'hub';
-  const pointsLabel = hub ? 'gł.' : 'pkt';
   const won = candidate.preselection_place === 1;
   return (
     <section className="adsc-card space-y-4 rounded-2xl p-5">
       <SectionHeader edition={edition} entry={submission}
-        subtitle={<><span className="font-semibold text-violet-200">{name}</span> <span className="text-xs">• {hub ? 'głosowanie w hubie' : 'preselekcja zewnętrzna'}</span></>} />
+        subtitle={(
+          <Link to={editionPath(edition.id, 'preselections', submission.id)} className="font-semibold text-violet-200 hover:underline">
+            Preselekcje — {submission.country?.name ?? '?'}{submission.preselection_name ? ` — ${submission.preselection_name}` : ''}
+          </Link>
+        )} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Miejsce" value={candidate.preselection_place ? <>{candidate.preselection_place}. <OutOf total={submission.candidates.length} /></> : '—'} highlight />
-        <Stat label={hub ? 'Głosy' : 'Punkty'} value={candidate.preselection_points ?? '—'} />
-        <Stat label="Kandydatek" value={submission.candidates.length} />
-        <Stat label="Wynik" value={won ? 'Zwycięstwo' : 'Odpadła'} />
+        <Stat label="Punkty" value={candidate.preselection_points ?? '—'} />
+        <Stat label="Kandydatów" value={submission.candidates.length} />
+        <Stat label="Wynik" value={won ? 'Zwycięstwo' : 'Odpadł'} />
       </div>
       {hub && (
         <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Głosy od</h4>
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Punkty od</h4>
           {voters.length ? (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {voters.map((country, index) => (
-                <span key={`${country.id}-${index}`} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-200" title={country.name}>
-                  <Flag country={country} className="h-3 w-4" /> <span className="text-slate-400">{country.code}</span>
+              {voters.map(({ country, points }, index) => (
+                <span key={`${country.id}-${index}`} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-200" title={`${country.name}: ${points} pkt`}>
+                  <Flag country={country} className="h-3 w-4" /> <span className="text-slate-400">{country.code}</span> <strong className="text-fuchsia-200">{points}</strong>
                 </span>
               ))}
             </div>
-          ) : <p className="mt-1 text-xs text-slate-500">Brak głosów.</p>}
+          ) : <p className="mt-1 text-xs text-slate-500">Brak punktów.</p>}
         </div>
       )}
-      <div>
-        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Stawka preselekcji</h4>
-        <ol className="mt-2 space-y-1">
-          {submission.candidates.map((item) => (
-            <li key={item.id} className={`flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm ${item.id === candidate.id ? 'border border-cyan-400/30 bg-cyan-500/10' : 'bg-white/[0.03]'}`}>
-              <span className="w-6 text-right font-bold text-slate-400">{item.preselection_place ?? '—'}.</span>
-              <span className="min-w-0 flex-1 truncate">
-                {item.song_id ? <SongLink songId={item.song_id} className="font-semibold text-white">{item.title}</SongLink> : <span className="font-semibold text-white">{item.title}</span>}
-                <span className="text-slate-400"> — <ArtistLinks artists={item.artists} fallback="?" /></span>
-              </span>
-              {item.preselection_place === 1 && <Trophy className="h-4 w-4 shrink-0 text-amber-300" aria-label="Zwyciężczyni" />}
-              {item.preselection_points != null && <span className="shrink-0 font-bold text-cyan-100">{item.preselection_points} {pointsLabel}</span>}
-            </li>
-          ))}
-        </ol>
-      </div>
     </section>
   );
 }

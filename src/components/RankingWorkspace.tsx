@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronsUp, Clock3, ExternalLink, GripVertical, ImageDown, ListOrdered, Lock, Shuffle, Vote } from 'lucide-react';
 import { useNow } from '../hooks/useNow';
-import { heatVotingWindow, relativeTime } from '../lib/editionStage';
+import { heatVotingWindow, preselectionVotingOpen, relativeTime } from '../lib/editionStage';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
@@ -12,9 +12,10 @@ import { buttonClass } from '../lib/styles';
 import { MAX_SORTER_ITEMS, PairSorter, type SorterItem } from './PairSorter';
 import { Card, Flag, FeedbackNotice, Loading, Notice, SectionHeading, type Feedback } from './ui';
 import { songArtistsText, submissionLabel, type SubmissionView } from '../lib/submissions';
-import type { countries, editions, heat_point_rules, heats, ranking_scope_enum, vote_bucket_enum, vote_items, votes } from '../types/database';
+import { preselectionTitle } from '../lib/preselection';
+import type { countries, editions, heats, preselection_votes, ranking_scope_enum, vote_bucket_enum, vote_items, votes } from '../types/database';
 
-/** Pozycja rankingu: piosenka wpisu (edycja / heat / finał) albo kandydatka preselekcji. */
+/** Pozycja rankingu: piosenka wpisu (edycja / heat / finał) albo kandydat preselekcji. */
 type RankItem = {
   songId: number;
   title: string;
@@ -25,7 +26,7 @@ type RankItem = {
   youtubeUrl: string | null;
   recapSec: number | null;
   imageUrl: string | null;
-  /** Wpis, z którego pochodzi piosenka (brak dla kandydatek preselekcji). */
+  /** Wpis, z którego pochodzi piosenka (brak dla kandydatów preselekcji). */
   entry: EntryView | null;
 };
 
@@ -57,7 +58,7 @@ function itemsFromPreselection(preselection: SubmissionView): RankItem[] {
       userId: null,
       youtubeUrl: song.youtube_url,
       recapSec: song.recap_timestamp_sec,
-      imageUrl: null,
+      imageUrl: song.artists.find((artist) => artist.imageUrl)?.imageUrl ?? null,
       entry: null,
     }));
 }
@@ -86,18 +87,20 @@ function rankingQuery({ userId, editionId, scope, heatId, submissionId }: Rankin
 }
 
 /**
- * Ranking roboczy (edycja / heat / finał / preselekcja): drag-and-drop,
+ * Ranking roboczy (edycja / heat / finał / preselekcje): drag-and-drop,
  * przesuwanie strzałkami, sorter parowy. Ranking można zmieniać zawsze — także
  * po oddaniu głosu, który pozostaje zamrożony. Dla heatu/finału zawiera panel
  * głosowania (chyba że hideVote).
  */
-export function RankingWorkspace({ edition, scope, heat, preselection, hideVote = false }: {
+export function RankingWorkspace({ edition, scope, heat, preselection, hideVote = false, onVoted }: {
   edition: editions;
   scope: ranking_scope_enum;
   heat?: heats;
-  /** Zamknięta preselekcja — dla scope = 'preselection'. */
+  /** Preselekcje — dla scope = 'preselection'. */
   preselection?: SubmissionView;
   hideVote?: boolean;
+  /** Po oddaniu głosu (np. odświeżenie wyników i listy). */
+  onVoted?: () => Promise<void>;
 }) {
   const { user, profile } = useAuthAndProfile();
   const heatId = scope === 'heat' || scope === 'final' ? heat?.id ?? null : null;
@@ -106,7 +109,8 @@ export function RankingWorkspace({ edition, scope, heat, preselection, hideVote 
   const [items, setItems] = useState<RankItem[] | null>(null);
   const [order, setOrder] = useState<number[]>([]);
   const [dirty, setDirty] = useState(false);
-  const [rules, setRules] = useState<heat_point_rules[]>([]);
+  /** Punkty za kolejne miejsca: reguły heatu albo skala preselekcji. */
+  const [rules, setRules] = useState<Array<{ rank_position: number; points: number }>>([]);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [saving, setSaving] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -147,6 +151,8 @@ export function RankingWorkspace({ edition, scope, heat, preselection, hideVote 
       if (heatId) {
         const { data: ruleRows } = await supabase.from('heat_point_rules').select('*').eq('heat_id', heatId).order('rank_position');
         setRules(ruleRows ?? []);
+      } else if (scope === 'preselection' && preselection?.preselection_mode === 'hub') {
+        setRules((preselection.preselection_points ?? []).map((points, index) => ({ rank_position: index + 1, points })));
       }
     } catch (loadError) {
       setFeedback({ tone: 'danger', text: errorMessage(loadError) });
@@ -269,7 +275,7 @@ export function RankingWorkspace({ edition, scope, heat, preselection, hideVote 
   }
 
   const preselectionName = preselection
-    ? preselection.preselection_name || `Preselekcja ${submissionLabel(preselection)}`
+    ? preselectionTitle(preselection)
     : null;
   /** Nazwa zakresu do podpisu PNG i nazwy pliku (null = cała edycja). */
   const scopeName = scope === 'preselection' ? preselectionName : scope === 'edition' ? null : heat?.name ?? (scope === 'final' ? 'Finał' : null);
@@ -292,10 +298,13 @@ export function RankingWorkspace({ edition, scope, heat, preselection, hideVote 
       {heat && usesEditionRanking && !hideVote && (
         <VotePanel edition={edition} heat={heat} items={items} dirty={dirty} persist={persist} />
       )}
+      {preselection && scope === 'preselection' && preselection.preselection_mode === 'hub' && !hideVote && (
+        <PreselectionVotePanel edition={edition} preselection={preselection} name={preselectionName ?? ''} dirty={dirty} persist={persist} onVoted={onVoted} />
+      )}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SectionHeading icon={ListOrdered} title={title}
-            subtitle={<>Przeciągnij wiersze lub użyj strzałek. {rules.length > 0 && 'Obok widać punkty, które przydzieli Twój głos (własna piosenka jest pomijana).'}</>} />
+            subtitle={<>Przeciągnij wiersze lub użyj strzałek. {rules.length > 0 && `Obok widać punkty, które przydzieli Twój głos${usesEditionRanking ? ' (własna piosenka jest pomijana)' : ''}.`}</>} />
           <div className="flex flex-wrap gap-2">
             {usesEditionRanking && (
               <button type="button" onClick={copyFromEditionRanking} disabled={!fromEditionCount} className={buttonClass.ghost}
@@ -481,6 +490,102 @@ function VotePanel({ edition, heat, items, dirty, persist }: {
           <Notice tone="warning">
             Głos zostanie oddany na podstawie Twojego rankingu poniżej{dirty ? ' (niezapisane zmiany zostaną najpierw zapisane)' : ''}.
             <strong> Po oddaniu głosu nie można go edytować.</strong> Własna piosenka jest pomijana.
+          </Notice>
+          <label className="flex items-center gap-2 text-sm text-slate-200">
+            <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+            Rozumiem, że głos jest ostateczny.
+          </label>
+          <button type="button" disabled={!confirmed || submitting} onClick={() => void submit()}
+            className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-4 py-2.5 text-sm font-bold text-rose-100 disabled:opacity-45">
+            {submitting ? 'Oddawanie głosu...' : 'Oddaj głos z rankingu'}
+          </button>
+        </>
+      )}
+      <FeedbackNotice feedback={feedback} />
+    </Card>
+  );
+}
+
+/** Głos w preselekcji głosowanej w hubie — z rankingu kandydatów, według skali organizatora. */
+function PreselectionVotePanel({ edition, preselection, name, dirty, persist, onVoted }: {
+  edition: editions;
+  preselection: SubmissionView;
+  name: string;
+  dirty: boolean;
+  persist: () => Promise<boolean>;
+  onVoted?: () => Promise<void>;
+}) {
+  const { user, profile } = useAuthAndProfile();
+  const [myVotes, setMyVotes] = useState<preselection_votes[] | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const now = useNow(30000);
+
+  const loadVote = useCallback(async () => {
+    if (!user) return;
+    const { data } = await supabase.from('preselection_votes').select('*')
+      .eq('submission_id', preselection.id).eq('voter_user_id', user.id).order('rank_position');
+    setMyVotes(data ?? []);
+  }, [preselection.id, user]);
+
+  useLoad(loadVote);
+
+  async function submit() {
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      await persist();
+      const { error } = await supabase.rpc('submit_preselection_vote_from_ranking', { p_submission_id: preselection.id });
+      if (error) throw error;
+      setFeedback({ tone: 'success', text: 'Głos oddany i zamrożony.' });
+      await Promise.all([loadVote(), onVoted?.()]);
+    } catch (submitError) {
+      setFeedback({ tone: 'danger', text: `Nie udało się oddać głosu: ${errorMessage(submitError)}` });
+    } finally {
+      setSubmitting(false);
+      setConfirmed(false);
+    }
+  }
+
+  if (!myVotes) return null;
+  const closed = Boolean(preselection.preselection_closed_at);
+  const open = preselectionVotingOpen(preselection, now);
+  const closesAt = preselection.preselection_voting_closes_at;
+  const status = open
+    ? { icon: Clock3, text: closesAt ? `Głosowanie otwarte do ${formatDateTime(closesAt)} (${relativeTime(closesAt, now)})` : 'Głosowanie otwarte', tone: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-100' }
+    : { icon: Lock, text: closed ? 'Preselekcje zamknięte' : 'Głosowanie zamknięte', tone: 'border-white/10 bg-white/5 text-slate-300' };
+  const StatusIcon = status.icon;
+  const songTitle = (submissionSongId: number) => preselection.candidates.find((song) => song.id === submissionSongId)?.title ?? 'Kandydat';
+
+  return (
+    <Card className="space-y-3">
+      <SectionHeading icon={Vote} title={`Moje głosy — ${name}`} subtitle={`Skala punktów: ${(preselection.preselection_points ?? []).join(', ') || '—'}`}>
+        <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold ${status.tone}`}>
+          <StatusIcon className="h-3.5 w-3.5" /> {status.text}
+        </span>
+      </SectionHeading>
+      {myVotes.length ? (
+        <>
+          <Notice tone="success">Głos oddany {formatDateTime(myVotes[0].created_at)} — jest zamrożony i nie można go zmienić.</Notice>
+          <ol className="grid gap-1 text-xs text-slate-300 sm:grid-cols-2">
+            {myVotes.map((vote) => (
+              <li key={vote.id} className="flex justify-between gap-2 rounded-lg bg-white/5 px-2 py-1">
+                <span className="truncate">{vote.rank_position}. {songTitle(vote.submission_song_id)}</span>
+                <strong className="text-fuchsia-200">{vote.points}</strong>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : !open ? (
+        <Notice tone="info">{closed ? 'Brak Twojego głosu w tych preselekcjach.' : 'Głosowanie w tych preselekcjach nie jest obecnie otwarte.'}</Notice>
+      ) : isBannedFor(profile, edition.edition_number) ? (
+        <Notice tone="danger">Ban DSQ — nie możesz głosować w tej edycji.</Notice>
+      ) : (
+        <>
+          <Notice tone="warning">
+            Głos zostanie oddany na podstawie Twojego rankingu poniżej{dirty ? ' (niezapisane zmiany zostaną najpierw zapisane)' : ''}.
+            <strong> Po oddaniu głosu nie można go edytować.</strong>
           </Notice>
           <label className="flex items-center gap-2 text-sm text-slate-200">
             <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />

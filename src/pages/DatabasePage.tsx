@@ -266,7 +266,7 @@ function SongsBrowser() {
       <SearchBox value={query} onChange={(value) => { setQuery(value); setPage(1, { replace: true }); }} placeholder="Szukaj po tytule..." busy={busy}>
         <label className="flex items-center gap-2 text-xs text-slate-300">
           <input type="checkbox" checked={includeCandidates} onChange={(event) => { setIncludeCandidates(event.target.checked); setPage(1, { replace: true }); }} />
-          Także kandydatki preselekcji i zapasowe
+          Także kandydaci preselekcji i zapasowe
         </label>
       </SearchBox>
       {error && <Notice tone="danger">{error}</Notice>}

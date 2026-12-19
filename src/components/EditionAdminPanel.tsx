@@ -443,7 +443,7 @@ function EntriesSection({ edition, heats, entries, setEntries, notify }: {
   }
 
   async function substitute(entry: EntryView, backupId: number, title: string) {
-    if (!window.confirm(`Zastąpić piosenkę ${entryLabel(entry)} zapasową „${title}”? Obecna piosenka zniknie z bazy (kandydatka preselekcji wróci do preselekcji).`)) return;
+    if (!window.confirm(`Zastąpić piosenkę ${entryLabel(entry)} zapasową „${title}”? Obecna piosenka zniknie z bazy (kandydat preselekcji wróci do preselekcji).`)) return;
     setBusy(true);
     const { error } = await supabase.rpc('substitute_backup_song', { p_entry_id: entry.id, p_backup_id: backupId });
     setBusy(false);
@@ -519,7 +519,7 @@ function EntriesSection({ edition, heats, entries, setEntries, notify }: {
                 </div>
                 {entry.selection_type === 'preselection' && (
                   <label className="block text-[11px] text-slate-400">Nazwa preselekcji
-                    <input defaultValue={entry.preselection_name ?? ''} key={`pn-${entry.id}-${entry.preselection_name}`} placeholder={`Preselekcja ${entry.country?.name ?? ''}`}
+                    <input defaultValue={entry.preselection_name ?? ''} key={`pn-${entry.id}-${entry.preselection_name}`} placeholder={`Preselekcje — ${entry.country?.name ?? ''}`}
                       onBlur={(event) => {
                         const value = event.target.value.trim() || null;
                         if (value !== entry.preselection_name) void updateEntry(entry, { preselection_name: value });

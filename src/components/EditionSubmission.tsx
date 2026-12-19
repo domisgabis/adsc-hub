@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, Trophy } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
@@ -10,6 +10,7 @@ import {
   type ArtistOption,
 } from '../lib/artists';
 import { buildSubmissionViews, type SubmissionView } from '../lib/submissions';
+import { computePreselectionStandings, defaultPreselectionPoints, parsePointsScale } from '../lib/preselection';
 import { ArtistLinks } from './links';
 import {
   editionName, ENTRY_STATUS_LABELS, errorMessage, formatDateTime, fromLocalInputValue, isValidUrl, secondsToTimestamp,
@@ -151,7 +152,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
     if (!profile?.country_id) return 'Twój profil nie ma przypisanego kraju.';
     if (selectionType === 'internal' && mainSongs.length !== 1) return 'Wybór wewnętrzny wymaga dokładnie jednej piosenki głównej.';
     if (selectionType === 'preselection') {
-      if (mainSongs.length < 2) return 'Preselekcja wymaga co najmniej dwóch kandydatek.';
+      if (mainSongs.length < 2) return 'Preselekcje wymagają co najmniej dwóch kandydatów.';
       if (candidateArtists.size > MAX_PRESELECTION_ARTISTS) return `W preselekcji może wystąpić maksymalnie ${MAX_PRESELECTION_ARTISTS} unikalnych artystów (obecnie ${candidateArtists.size}).`;
     }
     for (const [index, song] of songs.entries()) {
@@ -327,7 +328,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
           {entry?.status === 'rejected'
             ? 'Zgłoszenie zostało odrzucone — zmiany są możliwe tylko przez organizatorów.'
             : entry?.kind === 'preselection'
-              ? 'Zgoda na preselekcję! Przeprowadź ją poniżej, a po jej zamknięciu zgłoś zwycięzcę — dopiero zaakceptowany zwycięzca staje się entry w konkursie.'
+              ? 'Zgoda na preselekcje! Przeprowadź je poniżej, a po ich zamknięciu zgłoś zwycięzcę — dopiero zaakceptowany zwycięzca staje się entry w konkursie.'
               : 'Zgłoszenie zaakceptowane — Twoja piosenka jest oficjalnie w konkursie.'}
         </Notice>
       )}
@@ -349,13 +350,13 @@ export function EditionSubmission({ edition }: { edition: editions }) {
         <label className="block space-y-1">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Nazwa preselekcji</span>
           <input value={preselectionName} disabled={!editable} onChange={(event) => setPreselectionName(event.target.value)}
-            placeholder={`np. Melodifestivalen (puste = „Preselekcja ${country?.name ?? 'kraju'}”)`} aria-label="Nazwa preselekcji" className={inputClass} />
+            placeholder={`np. Melodifestivalen (puste = „Preselekcje — ${country?.name ?? 'kraj'}”)`} aria-label="Nazwa preselekcji" className={inputClass} />
         </label>
       )}
 
       {selectionType === 'preselection' && (
         <p className="text-xs text-slate-400">
-          Dowolna liczba kandydatek, maksymalnie {MAX_PRESELECTION_ARTISTS} unikalnych artystów
+          Dowolna liczba kandydatów, maksymalnie {MAX_PRESELECTION_ARTISTS} unikalnych artystów
           (obecnie <strong className={candidateArtists.size > MAX_PRESELECTION_ARTISTS ? 'text-rose-300' : 'text-white'}>{candidateArtists.size}</strong>).
           Udział w preselekcji nie wlicza się do limitu {MAX_MAIN_STARTS} startów.
         </p>
@@ -364,12 +365,12 @@ export function EditionSubmission({ edition }: { edition: editions }) {
       <div className="space-y-3">
         {mainSongs.map((song, index) => renderSong(
           song,
-          selectionType === 'internal' ? 'Piosenka główna' : `Kandydatka #${index + 1}`,
+          selectionType === 'internal' ? 'Piosenka główna' : `Kandydat #${index + 1}`,
           { removable: selectionType === 'preselection' && mainSongs.length > 2 },
         ))}
         {editable && selectionType === 'preselection' && (
           <button type="button" onClick={() => setSongs((items) => [...items.filter(isMain), newSong('preselection_candidate'), ...items.filter((item) => !isMain(item))])}
-            className={buttonClass.ghost}><Plus className="h-4 w-4" /> Dodaj kandydatkę</button>
+            className={buttonClass.ghost}><Plus className="h-4 w-4" /> Dodaj kandydata</button>
         )}
       </div>
 
@@ -404,7 +405,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
 }
 
 /**
- * Prowadzenie zaakceptowanej preselekcji przez uczestnika: wybór sposobu
+ * Prowadzenie zaakceptowanych preselekcji przez uczestnika: wybór sposobu
  * (hub / zewnętrzna), wyniki, zamknięcie i zgłoszenie zwycięzcy.
  */
 function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
@@ -434,9 +435,15 @@ function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
 
   useLoad(loadVotes);
 
-  const tally = (songId: number) => votes.filter((vote) => vote.submission_song_id === songId).length;
-  const top = Math.max(0, ...submission.candidates.map((song) => tally(song.id)));
-  const leaders = submission.candidates.filter((song) => tally(song.id) === top);
+  const standings = useMemo(() => computePreselectionStandings(submission, votes, new Map()), [submission, votes]);
+  const tally = (songId: number) => standings.rows.find((row) => row.song.id === songId)?.total ?? 0;
+  const leaders = standings.leaders;
+  const voterCount = standings.voters.length;
+  const savedScale = submission.preselection_points ?? defaultPreselectionPoints(submission.candidates.length);
+  /** Edytowana skala; null = pokazuj zapisaną (albo domyślną). */
+  const [scaleDraft, setScaleDraft] = useState<string | null>(null);
+  const scaleText = scaleDraft ?? savedScale.join(', ');
+  const parsedScale = parsePointsScale(scaleText);
 
   async function run(action: () => PromiseLike<{ error: { message: string } | null }>, success: string): Promise<boolean> {
     setBusy(true);
@@ -455,15 +462,22 @@ function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
   const chooseMode = (next: preselection_mode_enum) => {
     if (next === mode) return;
     if (mode === 'hub' && votes.length && !window.confirm('Zmiana na preselekcję zewnętrzną usunie oddane głosy. Kontynuować?')) return;
-    void run(() => supabase.rpc('set_preselection_mode', { p_submission_id: submission.id, p_mode: next }),
-      next === 'hub' ? 'Głosowanie w hubie otwarte — inni uczestnicy mogą głosować w zakładce „Preselekcje”.' : 'Wybrano preselekcję zewnętrzną — wpisz wyniki i zamknij preselekcję.');
+    if (next === 'hub' && !parsedScale) return setFeedback({ tone: 'warning', text: 'Popraw skalę punktów.' });
+    void run(() => supabase.rpc('set_preselection_mode', { p_submission_id: submission.id, p_mode: next, p_points: next === 'hub' ? parsedScale ?? undefined : undefined }),
+      next === 'hub' ? 'Głosowanie w hubie otwarte — każdy chętny może głosować w zakładce „Preselekcje”.' : 'Wybrano preselekcję zewnętrzną — wpisz wyniki i zamknij preselekcję.');
   };
+
+  function saveScale() {
+    if (!parsedScale) return setFeedback({ tone: 'warning', text: 'Skala to od 1 do 50 nieujemnych liczb całkowitych, np. „3, 2, 1”.' });
+    void run(() => supabase.rpc('set_preselection_mode', { p_submission_id: submission.id, p_mode: 'hub', p_points: parsedScale }),
+      'Skala punktów zapisana.').then((ok) => { if (ok) setScaleDraft(null); });
+  }
 
   function closeHub() {
     if (leaders.length > 1 && !tieWinner) return setFeedback({ tone: 'warning', text: 'Remis na 1. miejscu — wskaż zwycięzcę.' });
     if (!window.confirm('Zamknąć preselekcję? Głosowanie się zakończy, a wyniki staną się publiczne.')) return;
     void run(() => supabase.rpc('close_preselection', { p_submission_id: submission.id, p_winner: leaders.length > 1 ? tieWinner ?? undefined : undefined }),
-      'Preselekcja zamknięta. Teraz zgłoś jej zwycięzcę.');
+      'Preselekcje zamknięte. Teraz zgłoś ich zwycięzcę.');
   }
 
   function closeExternal() {
@@ -472,11 +486,11 @@ function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
       place: Number(results[song.id]?.place),
       points: results[song.id]?.points?.trim() ? Number(results[song.id].points.replace(',', '.')) : null,
     }));
-    if (rows.some((row) => !Number.isInteger(row.place) || row.place < 1)) return setFeedback({ tone: 'warning', text: 'Podaj miejsce każdej kandydatki.' });
+    if (rows.some((row) => !Number.isInteger(row.place) || row.place < 1)) return setFeedback({ tone: 'warning', text: 'Podaj miejsce każdego kandydata.' });
     if (rows.some((row) => row.points != null && Number.isNaN(row.points))) return setFeedback({ tone: 'warning', text: 'Punkty muszą być liczbą.' });
-    if (rows.filter((row) => row.place === 1).length !== 1) return setFeedback({ tone: 'warning', text: 'Dokładnie jedna kandydatka musi zająć 1. miejsce.' });
+    if (rows.filter((row) => row.place === 1).length !== 1) return setFeedback({ tone: 'warning', text: 'Dokładnie jeden kandydat musi zająć 1. miejsce.' });
     if (!window.confirm('Zapisać wyniki i zamknąć preselekcję? Wyników nie będzie można zmienić.')) return;
-    void run(() => supabase.rpc('close_preselection', { p_submission_id: submission.id, p_results: rows }), 'Preselekcja zamknięta. Teraz zgłoś jej zwycięzcę.');
+    void run(() => supabase.rpc('close_preselection', { p_submission_id: submission.id, p_results: rows }), 'Preselekcje zamknięte. Teraz zgłoś ich zwycięzcę.');
   }
 
   function saveDeadline() {
@@ -496,21 +510,38 @@ function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
 
   return (
     <div className="space-y-3 rounded-xl border border-violet-400/25 bg-violet-500/5 p-4">
-      <h3 className="font-bold text-white">Twoja preselekcja{submission.preselection_name ? ` — ${submission.preselection_name}` : ''}</h3>
+      <h3 className="font-bold text-white">Twoje preselekcje{submission.preselection_name ? ` — ${submission.preselection_name}` : ''}</h3>
 
       {!closed && (
         <div className="space-y-2">
-          <p className="text-xs text-slate-400">Jak chcesz ją przeprowadzić?</p>
+          <p className="text-xs text-slate-400">Jak chcesz je przeprowadzić?</p>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Sposób przeprowadzenia preselekcji">
-            {([['hub', 'Głosowanie w hubie'], ['external', 'Preselekcja zewnętrzna']] as const).map(([value, label]) => (
+            {([['hub', 'Głosowanie w hubie'], ['external', 'Poza hubem']] as const).map(([value, label]) => (
               <button key={value} type="button" role="radio" aria-checked={mode === value} disabled={busy} onClick={() => chooseMode(value)}
                 className={`rounded-xl border px-3 py-2 text-xs font-bold ${mode === value ? 'border-violet-400/40 bg-violet-500/20 text-violet-100' : 'border-white/10 text-slate-300'}`}>
                 {label}
               </button>
             ))}
           </div>
-          {mode === 'hub' && <p className="text-xs text-slate-400">Pozostali uczestnicy głosują w zakładce „Preselekcje” (1 głos na osobę). Ty widzisz wyniki na bieżąco.</p>}
-          {mode === 'external' && <p className="text-xs text-slate-400">Przeprowadź preselekcję poza hubem i wpisz tutaj jej wyniki.</p>}
+          {(mode === 'hub' || !mode) && (
+            <div className="flex flex-wrap items-end gap-2 pt-1">
+              <label className="space-y-1 text-xs text-slate-400">
+                <span className="block">Skala punktów (za 1., 2., 3. … miejsce)</span>
+                <input value={scaleText} onChange={(event) => setScaleDraft(event.target.value)} disabled={voterCount > 0}
+                  placeholder="np. 3, 2, 1" className={`${inputClass} w-56 py-1.5 ${parsedScale ? '' : 'border-rose-400/50'}`} />
+              </label>
+              {mode === 'hub' && (
+                <button type="button" disabled={busy || voterCount > 0 || !parsedScale || parsedScale.join(',') === (submission.preselection_points ?? []).join(',')} onClick={saveScale} className={buttonClass.secondary}>
+                  Zapisz skalę
+                </button>
+              )}
+              <span className="pb-2 text-xs text-slate-500">
+                {voterCount > 0 ? 'Skali nie można zmienić po oddaniu pierwszego głosu.' : 'Kandydaci poza skalą dostają 0 pkt.'}
+              </span>
+            </div>
+          )}
+          {mode === 'hub' && <p className="text-xs text-slate-400">Każdy chętny układa w zakładce „Preselekcje” ranking kandydatów i oddaje z niego głos według tej skali (także Ty). Ty widzisz wyniki na bieżąco — głosujących: {voterCount}.</p>}
+          {mode === 'external' && <p className="text-xs text-slate-400">Przeprowadź preselekcje poza hubem i wpisz tutaj ich wyniki.</p>}
           {mode && (
             <div className="flex flex-wrap items-end gap-2 pt-1">
               <label className="space-y-1 text-xs text-slate-400">
@@ -537,12 +568,12 @@ function PreselectionOrganizer({ submission, winner, edition, onChanged }: {
             <span className="min-w-0 flex-1 truncate"><span className="font-semibold text-white">{song.title}</span> <span className="text-slate-400">— <ArtistLinks artists={song.artists} fallback="?" /></span></span>
             {closed ? (
               <>
-                {song.preselection_points != null && <span className="font-bold text-cyan-100">{song.preselection_points} {mode === 'hub' ? 'gł.' : 'pkt'}</span>}
-                {song.preselection_place === 1 && <Trophy className="h-4 w-4 text-amber-300" aria-label="Zwyciężczyni" />}
+                {song.preselection_points != null && <span className="font-bold text-cyan-100">{song.preselection_points} pkt</span>}
+                {song.preselection_place === 1 && <Trophy className="h-4 w-4 text-amber-300" aria-label="Zwycięzca" />}
               </>
             ) : mode === 'hub' ? (
               <>
-                <span className="font-bold text-cyan-100">{tally(song.id)} gł.</span>
+                <span className="font-bold text-cyan-100">{tally(song.id)} pkt</span>
                 {leaders.length > 1 && leaders.some((item) => item.id === song.id) && (
                   <label className="flex items-center gap-1 text-xs text-amber-200">
                     <input type="radio" name={`tie-${submission.id}`} checked={tieWinner === song.id} onChange={() => setTieWinner(song.id)} /> zwycięzca remisu

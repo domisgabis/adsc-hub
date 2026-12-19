@@ -86,12 +86,12 @@ export const ENTRY_STATUS_LABELS: Record<entry_status_enum, string> = {
 
 export const SELECTION_LABELS: Record<selection_type_enum, string> = {
   internal: 'Wybór wewnętrzny',
-  preselection: 'Preselekcja',
+  preselection: 'Preselekcje',
 };
 
 export const SONG_ROLE_LABELS: Record<song_role_enum, string> = {
   primary: 'Główna',
-  preselection_candidate: 'Kandydatka preselekcji',
+  preselection_candidate: 'Kandydat preselekcji',
   backup: 'Zapasowa',
 };
 

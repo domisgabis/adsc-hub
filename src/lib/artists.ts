@@ -12,9 +12,9 @@ export interface ArtistOption {
 export interface ArtistAppearance {
   artistId: number;
   song: entry_songs;
-  /** Entry, do którego należy piosenka (NULL = kandydatka preselekcji). */
+  /** Entry, do którego należy piosenka (NULL = kandydat preselekcji). */
   entry: Pick<entries, 'id' | 'edition_id' | 'status' | 'country_id' | 'user_id' | 'selection_type' | 'is_dsq' | 'is_dnf'> | null;
-  /** Preselekcja, w której piosenka startowała jako kandydatka. */
+  /** Preselekcje, w których piosenka startowała jako kandydat. */
   preselection: { submissionId: number; editionId: number; countryId: number; userId: string | null; name: string | null; place: number | null } | null;
   editionId: number | null;
 }
@@ -62,7 +62,7 @@ export async function loadArtistAppearances(artistIds: number[]): Promise<Artist
 
 /**
  * Start w głównej edycji = piosenka zatwierdzona do edycji w zaakceptowanym
- * entry. Udział jedynie jako kandydatka preselekcji się nie liczy.
+ * entry. Udział jedynie jako kandydat preselekcji się nie liczy.
  */
 export function isMainStart(appearance: ArtistAppearance): boolean {
   return Boolean(appearance.entry && appearance.song.is_approved_for_edition && appearance.entry.status === 'accepted');
@@ -82,8 +82,8 @@ export function mainStartsByArtist(appearances: ArtistAppearance[], excludeEditi
 
 /**
  * artist_id → id kraju, który zarezerwował artystę w danej edycji: aktywne
- * zgłoszenie innego uczestnika (piosenka główna albo kandydatka otwartej
- * preselekcji; po jej zamknięciu — tylko zwyciężczyni). Zapasowe nie rezerwują.
+ * zgłoszenie innego uczestnika (piosenka główna albo kandydat otwartych
+ * preselekcji; po ich zamknięciu — tylko zwycięzca). Zapasowe nie rezerwują.
  */
 export async function loadReservations(artistIds: number[], editionId: number, ownSubmissionIds: number[]): Promise<Map<number, number>> {
   const result = new Map<number, number>();

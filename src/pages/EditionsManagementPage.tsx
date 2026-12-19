@@ -106,7 +106,7 @@ export function EditionsManagementPage() {
       [moved[status]]: (current[moved[status]] ?? 0) + 1,
     }));
     const verb = status === 'accepted'
-      ? entry.kind === 'preselection' ? 'preselekcja zaakceptowana — uczestnik może ją przeprowadzić' : 'zaakceptowano, entry utworzone'
+      ? entry.kind === 'preselection' ? 'preselekcje zaakceptowane — uczestnik może je przeprowadzić' : 'zaakceptowano, entry utworzone'
       : status === 'rejected' ? 'odrzucono' : 'przywrócono do weryfikacji';
     setFeedback({ tone: 'success', text: `${submissionLabel(entry)}: ${verb}.` });
   }
@@ -130,7 +130,7 @@ export function EditionsManagementPage() {
       />
       <FeedbackNotice feedback={feedback} />
       {tab === 'active' && (
-        <p className="text-xs text-slate-400">Akceptacja wyboru wewnętrznego lub zwycięzcy preselekcji tworzy entry w konkursie. Akceptacja preselekcji pozwala uczestnikowi ją przeprowadzić — entry powstanie dopiero po zgłoszeniu i akceptacji zwycięzcy.</p>
+        <p className="text-xs text-slate-400">Akceptacja wyboru wewnętrznego lub zwycięzcy preselekcji tworzy entry w konkursie. Akceptacja preselekcji pozwala uczestnikowi je przeprowadzić — entry powstanie dopiero po zgłoszeniu i akceptacji zwycięzcy.</p>
       )}
 
       {!items ? <Loading label="Wczytywanie zgłoszeń..." /> : !groups.length ? (
@@ -160,7 +160,7 @@ export function EditionsManagementPage() {
                   </div>
                   <div className="truncate text-xs text-slate-400">
                     {entry.kind === 'preselection' ? (
-                      <>{entry.candidates.length} kandydatek{entry.preselection_closed_at ? ' • zamknięta' : entry.preselection_mode ? ` • ${entry.preselection_mode === 'hub' ? 'głosowanie w hubie' : 'preselekcja zewnętrzna'}` : ''}: {entry.candidates.map((item) => item.title).join(', ')}</>
+                      <>kandydatów: {entry.candidates.length}{entry.preselection_closed_at ? ' • zamknięte' : entry.preselection_mode ? ` • ${entry.preselection_mode === 'hub' ? 'głosowanie w hubie' : 'poza hubem'}` : ''}: {entry.candidates.map((item) => item.title).join(', ')}</>
                     ) : song ? (
                       <><ArtistLinks artists={song.artists} fallback="?" /> — {song.song_id ? <SongLink songId={song.song_id}>{song.title}</SongLink> : song.title}</>
                     ) : 'brak piosenki'}

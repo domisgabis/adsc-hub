@@ -25,7 +25,7 @@ interface SongRow extends entry_songs {
   artistIds: number[];
   editionId: number | null;
   country: countries | null;
-  /** Kandydatka preselekcji bez własnego entry. */
+  /** Kandydat preselekcji bez własnego entry. */
   candidate: boolean;
 }
 
@@ -80,7 +80,7 @@ async function loadDatabase(): Promise<DbData> {
     fetchAllRows<{ song_id: number; artist_id: number; artist_order: number }>((from, to) => supabase.from('song_artists').select('song_id,artist_id,artist_order').order('song_id').order('artist_order').range(from, to)),
     fetchAllRows<entry_songs>((from, to) => supabase.from('entry_songs').select('*').order('id').range(from, to)),
     fetchAllRows<{ id: number; edition_id: number; country_id: number }>((from, to) => supabase.from('entries').select('id,edition_id,country_id').order('id').range(from, to)),
-    // Kandydatki preselekcji nie mają entry — kontekst (edycja, kraj) bierzemy ze zgłoszenia.
+    // Kandydaci preselekcji nie mają entry — kontekst (edycja, kraj) bierzemy ze zgłoszenia.
     fetchAllRows<{ song_id: number | null; submission_id: number }>((from, to) => supabase.from('submission_songs').select('song_id,submission_id').not('song_id', 'is', null).order('id').range(from, to)),
     fetchAllRows<{ id: number; edition_id: number; country_id: number }>((from, to) => supabase.from('submissions').select('id,edition_id,country_id').order('id').range(from, to)),
     loadCountries(),
@@ -295,7 +295,7 @@ function SongItem({ song, data, active, onSelect }: { song: SongRow; data: DbDat
       </div>
       <div className="shrink-0 text-right text-[11px] text-slate-500">
         {song.editionId !== null && <div>{editionName(song.editionId)}</div>}
-        {song.candidate && <div className="text-amber-300/80">preselekcja</div>}
+        {song.candidate && <div className="text-amber-300/80">preselekcje</div>}
       </div>
     </button>
   );
@@ -642,7 +642,7 @@ function ArtistEditor({ artist, data, notify, onChanged, onOpenSong }: {
                 <button type="button" onClick={() => onOpenSong(song.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-slate-200 hover:bg-white/5">
                   <Flag country={song.country} className="h-3.5 w-5" />
                   <span className="flex-1 truncate">{song.title}</span>
-                  <span className="text-[11px] text-slate-500">{song.editionId !== null ? editionName(song.editionId) : ''}{song.candidate ? ' · preselekcja' : ''}</span>
+                  <span className="text-[11px] text-slate-500">{song.editionId !== null ? editionName(song.editionId) : ''}{song.candidate ? ' · preselekcje' : ''}</span>
                 </button>
               </li>
             ))}
@@ -717,7 +717,7 @@ function SongEditor({ song, data, notify, onChanged, onOpenArtist }: {
             <Flag country={song.country} className="h-3 w-4.5" />
             {song.country?.name ?? 'Nieznany kraj'}
             {song.editionId !== null && <> · {editionName(song.editionId)}</>}
-            {song.candidate && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-200">kandydatka preselekcji</span>}
+            {song.candidate && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-200">kandydat preselekcji</span>}
           </p>
         </div>
         <Link to={`/songs/${song.id}`} target="_blank" rel="noopener" className={buttonClass.ghost} title="Otwiera się w nowej karcie"><ExternalLink className="h-3.5 w-3.5" /> Strona</Link>

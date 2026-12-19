@@ -11,12 +11,13 @@ import { EditInDatabaseLink, EditionLink, ParticipantBadge, SongCredit } from '.
 import { ArtistAvatar } from '../components/ArtistAvatar';
 import { useReportSource } from '../hooks/useReportSource';
 import { loadWinnersForEntries } from '../lib/results';
+import { editionPath } from '../lib/editionStage';
 import type { artist_aliases, artists, countries, editions } from '../types/database';
 
 type Appearance = ArtistAppearance & {
   view: EntryView | null;
   edition: editions | null;
-  /** Artyści piosenki (także dla kandydatek preselekcji, które nie mają entry). */
+  /** Artyści piosenki (także dla kandydatów preselekcji, które nie mają entry). */
   artists: ArtistRef[];
   presCountry: countries | null;
   presOwner: string | null;
@@ -155,16 +156,19 @@ export function ArtistPage() {
                           <ParticipantBadge userId={item.view.user_id} country={item.view.country} countryId={item.view.country_id} displayName={item.view.displayName} flagClass="h-3 w-4" />
                         </div>
                       ) : item.preselection && (
-                        <div className="text-[11px] text-slate-400">
+                        <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-400">
                           <ParticipantBadge userId={item.preselection.userId} country={item.presCountry} countryId={item.preselection.countryId} displayName={item.presOwner} flagClass="h-3 w-4" />
-                          {' • '}{item.preselection.name ?? `Preselekcja ${item.presCountry?.name ?? ''}`}
+                          <span aria-hidden="true">•</span>
+                          <Link to={editionPath(item.preselection.editionId, 'preselections', item.preselection.submissionId)} className="truncate text-violet-200 hover:underline">
+                            Preselekcje — {item.preselection.name ?? item.presCountry?.name ?? '?'}
+                          </Link>
                         </div>
                       )}
                     </div>
                     {main
                       ? outcome && <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${outcome.className}`}>{outcome.label}</span>
                       : <span className="shrink-0 rounded-full bg-white/10 px-2 py-1 text-[10px] text-slate-400" title="Nie liczy się do limitu startów">
-                          {item.preselection ? `Preselekcja${item.preselection.place ? ` • ${item.preselection.place}. miejsce` : ''}` : SONG_ROLE_LABELS[item.song.song_role]}
+                          {item.preselection ? `Preselekcje${item.preselection.place ? ` • ${item.preselection.place}. miejsce` : ''}` : SONG_ROLE_LABELS[item.song.song_role]}
                         </span>}
                   </div>
                 );
