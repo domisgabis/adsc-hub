@@ -168,6 +168,9 @@ export function EditionSubmission({ edition }: { edition: editions }) {
     const starts = mainStartsByArtist(appearances, edition.id);
     const reservations = await loadReservations(artistIds, edition.id, entry ? [entry.id] : []);
     const names = new Map(songs.flatMap((song) => song.artists.map((artist) => [artist.id, artist.name] as const)));
+    const { data: escRows } = await supabase.from('artists').select('id').in('id', artistIds).eq('is_esc_artist', true);
+    const escArtist = escRows?.[0];
+    if (escArtist) return `${names.get(escArtist.id)} wystąpił(a) na Eurowizji — artyści eurowizyjni nie mogą startować w ADSC.`;
     for (const artistId of artistIds) {
       const count = starts.get(artistId)?.size ?? 0;
       if (count >= MAX_MAIN_STARTS) return `${names.get(artistId)} wystąpił(a) już w ${count} głównych edycjach (limit ${MAX_MAIN_STARTS}).`;
@@ -289,7 +292,7 @@ export function EditionSubmission({ edition }: { edition: editions }) {
           </div>
         )}
       </div>
-      <ArtistPicker value={song.artists} onChange={(artists) => update(song.key, { artists })} disabled={!editable} />
+      <ArtistPicker value={song.artists} onChange={(artists) => update(song.key, { artists })} disabled={!editable} blockEsc />
       <div className="grid gap-2 md:grid-cols-[1fr_1.4fr_110px]">
         <input value={song.title} disabled={!editable} onChange={(event) => update(song.key, { title: event.target.value })}
           placeholder="Tytuł" aria-label="Tytuł" className={inputClass} />

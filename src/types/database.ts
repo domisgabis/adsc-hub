@@ -120,6 +120,8 @@ export interface artists {
   country_id: number | null;
   /** Link (https) do zdjęcia artysty w zewnętrznym serwisie. */
   image_url: string | null;
+  /** Wystąpił na Eurowizji — nie może już startować w ADSC. */
+  is_esc_artist: boolean;
   created_at: string;
 }
 

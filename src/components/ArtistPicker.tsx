@@ -7,14 +7,16 @@ import { inputClass } from '../lib/styles';
 /**
  * Wybór artystów piosenki w zadanej kolejności (artist_order) — kolaboracje
  * wpisuje się jako kilku artystów. Wyszukiwanie obejmuje też pseudonimy.
+ * `blockEsc` — artystów eurowizyjnych nie da się wybrać (zgłoszenia uczestników).
  */
-export function ArtistPicker({ value, onChange, disabled }: {
+export function ArtistPicker({ value, onChange, disabled, blockEsc }: {
   value: ArtistOption[];
   onChange: (artists: ArtistOption[]) => void;
   disabled?: boolean;
+  blockEsc?: boolean;
 }) {
   const [term, setTerm] = useState('');
-  const [results, setResults] = useState<Array<ArtistOption & { alias: string | null }>>([]);
+  const [results, setResults] = useState<Array<ArtistOption & { alias: string | null; isEsc: boolean }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -24,7 +26,7 @@ export function ArtistPicker({ value, onChange, disabled }: {
     let active = true;
     const timer = window.setTimeout(() => {
       void searchArtists(trimmed, 12).then((rows) => {
-        if (active) setResults(rows.map((row) => ({ id: row.id, name: row.canonical_name, alias: row.matchedAlias })));
+        if (active) setResults(rows.map((row) => ({ id: row.id, name: row.canonical_name, alias: row.matchedAlias, isEsc: row.is_esc_artist })));
       });
     }, 250);
     return () => {
@@ -93,9 +95,12 @@ export function ArtistPicker({ value, onChange, disabled }: {
           {term.trim() && (
             <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-white/10 bg-[#0d1328] p-1 shadow-2xl">
               {visibleResults.map((artist) => (
-                <button key={artist.id} type="button" onClick={() => add(artist)}
-                  className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-200 hover:bg-white/8">
+                <button key={artist.id} type="button" onClick={() => add({ id: artist.id, name: artist.name })}
+                  disabled={blockEsc && artist.isEsc}
+                  title={artist.isEsc ? 'Wystąpił(a) na Eurowizji — nie może startować w ADSC' : undefined}
+                  className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-200 hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent">
                   {artist.name}{artist.alias && <span className="ml-2 text-xs text-slate-400">(AKA {artist.alias})</span>}
+                  {artist.isEsc && <span className="ml-2 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">ESC{blockEsc ? ' — niedostępny' : ''}</span>}
                 </button>
               ))}
               {!exactMatch && (

@@ -184,10 +184,16 @@ function ArtistTile({ artist }: { artist: ArtistRow }) {
       className="group relative block aspect-[3/4] overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] transition hover:border-cyan-400/50 hover:shadow-lg hover:shadow-cyan-500/10">
       <ArtistAvatar url={artist.image_url} name={artist.canonical_name} rounded="rounded-none"
         className="absolute inset-0 h-full w-full transition duration-300 group-hover:scale-105" />
-      <span title={`${artist.starts}/${MAX_MAIN_STARTS} startów w edycjach${limitReached ? ' — limit wyczerpany' : ''}`}
-        className={`absolute right-2 top-2 rounded-full px-2 py-1 text-[11px] font-extrabold shadow backdrop-blur ${limitReached ? 'bg-rose-600/80 text-white' : 'bg-black/60 text-white'}`}>
-        {artist.starts} {startsLabel(artist.starts)}
-      </span>
+      <div className="absolute right-2 top-2 flex gap-1">
+        {artist.is_esc_artist && (
+          <span title="Wystąpił(a) na Eurowizji — nie może już startować w ADSC"
+            className="rounded-full bg-amber-500/85 px-2 py-1 text-[11px] font-extrabold text-black shadow backdrop-blur">ESC</span>
+        )}
+        <span title={`${artist.starts}/${MAX_MAIN_STARTS} startów w edycjach${limitReached ? ' — limit wyczerpany' : ''}`}
+          className={`rounded-full px-2 py-1 text-[11px] font-extrabold shadow backdrop-blur ${limitReached ? 'bg-rose-600/80 text-white' : 'bg-black/60 text-white'}`}>
+          {artist.starts} {startsLabel(artist.starts)}
+        </span>
+      </div>
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3 pt-12">
         <div className="truncate text-base font-extrabold leading-tight text-white" title={artist.canonical_name}>{artist.canonical_name}</div>
         <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-200">

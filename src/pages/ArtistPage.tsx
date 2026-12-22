@@ -130,9 +130,17 @@ export function ArtistPage() {
                 {country ? country.name : 'Narodowość nieznana'}
               </p>
               {aliases.length > 0 && <p className="mt-1 text-sm text-slate-300">AKA: {aliases.map((alias) => alias.alias_name).join(', ')}</p>}
-              <div className={`mt-4 inline-block rounded-xl border px-4 py-2 text-center backdrop-blur ${limitReached ? 'border-rose-500/35 bg-rose-500/15' : 'border-emerald-400/30 bg-emerald-500/15'}`}>
-                <div className={`text-2xl font-extrabold ${limitReached ? 'text-rose-200' : 'text-emerald-200'}`}>{starts}/{MAX_MAIN_STARTS}</div>
-                <div className="text-[11px] text-slate-300">{limitReached ? 'limit startów wyczerpany' : 'starty w edycjach'}</div>
+              <div className="mt-4 flex flex-wrap items-stretch gap-2">
+                <div className={`rounded-xl border px-4 py-2 text-center backdrop-blur ${limitReached ? 'border-rose-500/35 bg-rose-500/15' : 'border-emerald-400/30 bg-emerald-500/15'}`}>
+                  <div className={`text-2xl font-extrabold ${limitReached ? 'text-rose-200' : 'text-emerald-200'}`}>{starts}/{MAX_MAIN_STARTS}</div>
+                  <div className="text-[11px] text-slate-300">{limitReached ? 'limit startów wyczerpany' : 'starty w edycjach'}</div>
+                </div>
+                {artist.is_esc_artist && (
+                  <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-2 text-center backdrop-blur" title="Artysta wystąpił na Eurowizji — nie może już startować w ADSC">
+                    <div className="text-2xl font-extrabold text-amber-200">ESC</div>
+                    <div className="text-[11px] text-slate-300">wystąpił(a) na Eurowizji</div>
+                  </div>
+                )}
               </div>
             </div>
           </div>

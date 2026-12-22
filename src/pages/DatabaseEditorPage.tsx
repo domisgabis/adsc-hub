@@ -532,6 +532,7 @@ function ArtistEditor({ artist, data, notify, onChanged, onOpenSong }: {
   const [name, setName] = useState(artist.canonical_name);
   const [countryId, setCountryId] = useState(artist.country_id === null ? '' : String(artist.country_id));
   const [imageUrl, setImageUrl] = useState(artist.image_url ?? '');
+  const [isEsc, setIsEsc] = useState(artist.is_esc_artist);
   const [alias, setAlias] = useState('');
   const [mergeTarget, setMergeTarget] = useState<ArtistRow | null>(null);
 
@@ -543,14 +544,14 @@ function ArtistEditor({ artist, data, notify, onChanged, onOpenSong }: {
   const trimmedName = name.trim();
   const trimmedImage = imageUrl.trim() || null;
   const newCountry = countryId ? Number(countryId) : null;
-  const dirty = trimmedName !== artist.canonical_name || newCountry !== artist.country_id || trimmedImage !== artist.image_url;
+  const dirty = trimmedName !== artist.canonical_name || newCountry !== artist.country_id || trimmedImage !== artist.image_url || isEsc !== artist.is_esc_artist;
 
   const save = () => run(async () => {
     if (!trimmedName) throw new Error('Nazwa nie może być pusta.');
     if (trimmedImage && !/^https:\/\/\S+$/.test(trimmedImage)) throw new Error('Link do zdjęcia musi zaczynać się od https://');
     const duplicate = data.artists.find((item) => item.id !== artist.id && normalize(item.canonical_name) === normalize(trimmedName));
     if (duplicate) throw new Error(`Artysta „${duplicate.canonical_name}” już istnieje — użyj scalania.`);
-    const { error } = await supabase.from('artists').update({ canonical_name: trimmedName, country_id: newCountry, image_url: trimmedImage }).eq('id', artist.id);
+    const { error } = await supabase.from('artists').update({ canonical_name: trimmedName, country_id: newCountry, image_url: trimmedImage, is_esc_artist: isEsc }).eq('id', artist.id);
     if (error) throw error;
   }, 'Zapisano dane artysty.', () => onChanged());
 
@@ -607,9 +608,16 @@ function ArtistEditor({ artist, data, notify, onChanged, onOpenSong }: {
       <Field label="Zdjęcie (link)" hint="Link https do zdjęcia w zewnętrznym serwisie, np. Deezer albo Spotify. Podgląd jest u góry.">
         <input value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} placeholder="https://..." className={`w-full ${inputClass}`} aria-label="Link do zdjęcia" />
       </Field>
+      <label className="flex items-start gap-2 text-sm text-slate-200">
+        <input type="checkbox" checked={isEsc} onChange={(event) => setIsEsc(event.target.checked)} className="mt-0.5" />
+        <span>
+          Wystąpił(a) na Eurowizji
+          <span className="block text-[11px] text-slate-400">Nie może już startować w ADSC. Wcześniejsze starty w ADSC zostają bez zmian.</span>
+        </span>
+      </label>
       <div className="flex justify-end gap-2">
         {dirty && (
-          <button type="button" disabled={busy} onClick={() => { setName(artist.canonical_name); setCountryId(artist.country_id === null ? '' : String(artist.country_id)); setImageUrl(artist.image_url ?? ''); }} className={buttonClass.ghost}>
+          <button type="button" disabled={busy} onClick={() => { setName(artist.canonical_name); setCountryId(artist.country_id === null ? '' : String(artist.country_id)); setImageUrl(artist.image_url ?? ''); setIsEsc(artist.is_esc_artist); }} className={buttonClass.ghost}>
             Cofnij zmiany
           </button>
         )}
