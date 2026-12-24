@@ -16,6 +16,8 @@ export const can = {
   seeLiveVotes: (role: Role) => role === 'admin',
   /** „Edytuj bazę”: artyści i piosenki. */
   moderateDatabase: (role: Role) => role === 'admin' || role === 'deputy_admin' || role === 'moderator' || role === 'technician',
+  /** Treść strony „O konkursie” (każda rola wyższa). */
+  editAbout: (role: Role) => role === 'admin' || role === 'deputy_admin' || role === 'moderator' || role === 'technician',
   technical: (role: Role) => role === 'admin' || role === 'technician',
   broadcast: (role: Role) => role === 'admin',
 };

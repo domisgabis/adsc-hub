@@ -13,6 +13,7 @@ const EditionsPage = lazy(() => import('./pages/EditionsPage').then((m) => ({ de
 const EditionDetailPage = lazy(() => import('./pages/EditionDetailPage').then((m) => ({ default: m.EditionDetailPage })));
 const DatabasePage = lazy(() => import('./pages/DatabasePage').then((m) => ({ default: m.DatabasePage })));
 const StatsPage = lazy(() => import('./pages/StatsPage').then((m) => ({ default: m.StatsPage })));
+const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 const SongPage = lazy(() => import('./pages/SongPage').then((m) => ({ default: m.SongPage })));
 const ArtistPage = lazy(() => import('./pages/ArtistPage').then((m) => ({ default: m.ArtistPage })));
@@ -54,6 +55,7 @@ function AppGate() {
           <Route path="/editions/:id" element={<EditionDetailPage />} />
           <Route path="/database" element={<DatabasePage />} />
           <Route path="/stats" element={<StatsPage />} />
+          <Route path="/about" element={<AboutPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/songs/:id" element={<SongPage />} />
           <Route path="/artists/:id" element={<ArtistPage />} />

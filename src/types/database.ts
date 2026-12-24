@@ -395,6 +395,13 @@ export interface published_odds {
   votes_count: number;
 }
 
+export interface about_content {
+  section: string;
+  content: Json;
+  updated_at: string;
+  updated_by: string | null;
+}
+
 export interface invite_validation {
   valid: boolean;
   reason: string | null;
@@ -443,6 +450,7 @@ export interface Database {
       stat_queries: TableDef<stat_queries>;
       bookmaker_odds: TableDef<bookmaker_odds>;
       invites: TableDef<invites>;
+      about_content: TableDef<about_content>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -486,6 +494,11 @@ export interface Database {
       run_stat_query: {
         Args: { p_slug: string };
         Returns: Json;
+      };
+      /** Artyści z wyczerpanym limitem 3 startów. */
+      get_banned_artists: {
+        Args: Record<string, never>;
+        Returns: Array<{ id: number; name: string }>;
       };
       get_song_of_the_day: {
         Args: Record<string, never>;

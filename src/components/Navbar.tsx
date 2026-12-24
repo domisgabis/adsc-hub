@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { BarChart3, ChevronDown, Library, ListMusic, Menu, Settings, X } from 'lucide-react';
+import { BarChart3, ChevronDown, Info, Library, ListMusic, Menu, Settings, X } from 'lucide-react';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { managementMenu } from '../lib/permissions';
 import { ReportButton } from './ReportButton';
@@ -56,6 +56,9 @@ export function Navbar() {
       <NavLink to="/stats" className={navClass} onClick={closeAll}>
         <span className="inline-flex items-center gap-2"><BarChart3 className="h-4 w-4 text-amber-400" />Statystyki</span>
       </NavLink>
+      <NavLink to="/about" className={navClass} onClick={closeAll}>
+        <span className="inline-flex items-center gap-2 whitespace-nowrap"><Info className="h-4 w-4 text-emerald-400" />O konkursie</span>
+      </NavLink>
     </>
   );
 
@@ -64,7 +67,7 @@ export function Navbar() {
       className={({ isActive }) => `items-center gap-2 rounded-xl border px-3 py-2 text-sm transition ${isActive ? 'border-cyan-400/35 bg-cyan-500/15' : 'border-white/10 bg-white/5 hover:bg-white/10'} ${extra}`}
       aria-label="Mój profil">
       <Flag country={country} className="h-5 w-7" />
-      <span className="max-w-36 truncate font-bold text-white">{profile?.display_name || 'Mój profil'}</span>
+      <span className="max-w-36 truncate font-bold lg:max-w-20 xl:max-w-36 text-white">{profile?.display_name || 'Mój profil'}</span>
     </NavLink>
   );
 

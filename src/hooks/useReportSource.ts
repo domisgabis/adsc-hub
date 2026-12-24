@@ -49,6 +49,7 @@ function fallbackLabel(pathname: string): string {
     case 'editions': return second ? `Edycja ADSC ${second.padStart(2, '0')}` : 'Lista edycji';
     case 'database': return 'Archiwum';
     case 'stats': return 'Statystyki';
+    case 'about': return 'O konkursie';
     case 'profile': return 'Mój profil';
     case 'songs': return `Strona piosenki #${second ?? '?'}`;
     case 'artists': return `Strona artysty #${second ?? '?'}`;
