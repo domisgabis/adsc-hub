@@ -70,7 +70,6 @@ export type vote_bucket_enum =
 /** heat = DSQ zeruje kraj w całej edycji, final = tylko w finale (wynik heatu zostaje). */
 export type dsq_stage_enum = 'heat' | 'final';
 
-export type ticket_kind_enum = 'bug' | 'idea';
 
 export type ticket_status_enum = 'open' | 'in_progress' | 'resolved' | 'closed';
 
@@ -329,8 +328,6 @@ export interface support_tickets {
   id: number;
   /** NULL przy zgłoszeniu anonimowym. */
   user_id: string | null;
-  /** NULL — zgłoszenie bez typu (np. z flagi na stronie artysty). */
-  kind: ticket_kind_enum | null;
   title: string;
   description: string;
   status: ticket_status_enum;
@@ -570,7 +567,6 @@ export interface Database {
       ranking_scope_enum: ranking_scope_enum;
       vote_bucket_enum: vote_bucket_enum;
       dsq_stage_enum: dsq_stage_enum;
-      ticket_kind_enum: ticket_kind_enum;
       ticket_status_enum: ticket_status_enum;
       notification_status_enum: notification_status_enum;
       bookmaker_market_type_enum: bookmaker_market_type_enum;

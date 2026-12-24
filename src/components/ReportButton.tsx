@@ -51,7 +51,6 @@ function ReportModal({ sourceLabel, sourcePath, onClose }: { sourceLabel: string
       const { error } = await supabase.from('support_tickets').insert({
         user_id: anonymous ? null : user.id,
         is_anonymous: anonymous,
-        kind: null,
         title: finalTitle,
         description: text,
         status: 'open',

@@ -4,7 +4,7 @@ import { Ban, Bell, BellOff, Flag as FlagIcon, LogOut, Mail, Shield, Ticket } fr
 import { supabase } from '../lib/supabase';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { banScopeLabel, loadCurrentEdition } from '../lib/data';
-import { editionName, formatDateTime, roleLabel, TICKET_KIND_LABELS, TICKET_STATUS_LABELS } from '../lib/format';
+import { editionName, formatDateTime, roleLabel, TICKET_STATUS_LABELS } from '../lib/format';
 import { buttonClass, inputClass } from '../lib/styles';
 import { Card, Flag, FeedbackNotice, Notice, type Feedback } from '../components/ui';
 import type { support_tickets } from '../types/database';
@@ -151,7 +151,7 @@ export function ProfilePage() {
             {tickets.map((ticket) => (
               <div key={ticket.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm">
                 <span className="min-w-0 truncate text-slate-200">
-                  {ticket.kind ? `${TICKET_KIND_LABELS[ticket.kind]}: ` : ''}{ticket.title}
+                  {ticket.title}
                   {ticket.source_label && <span className="text-xs text-slate-500"> • {ticket.source_label}</span>}
                 </span>
                 <span className="shrink-0 text-xs text-slate-400">{TICKET_STATUS_LABELS[ticket.status]} • {formatDateTime(ticket.created_at, '')}</span>

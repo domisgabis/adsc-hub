@@ -6,7 +6,7 @@ import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { loadProfileNames } from '../lib/data';
 import { can } from '../lib/permissions';
-import { formatDateTime, TICKET_KIND_LABELS, TICKET_STATUS_LABELS } from '../lib/format';
+import { formatDateTime, TICKET_STATUS_LABELS } from '../lib/format';
 import { buttonClass, inputClass, selectClass } from '../lib/styles';
 import { Card, FeedbackNotice, Tabs, type Feedback } from '../components/ui';
 import { ParticipantLink } from '../components/links';
@@ -70,7 +70,6 @@ function TicketsTab({ notify }: { notify: Notify }) {
       {visible.map((ticket) => (
         <details key={ticket.id} className="rounded-xl border border-white/10 bg-white/5 p-3">
           <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3">
-            <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${ticket.kind === 'bug' ? 'bg-rose-500/20 text-rose-200' : ticket.kind === 'idea' ? 'bg-cyan-500/20 text-cyan-200' : 'bg-amber-500/20 text-amber-200'}`}>{ticket.kind ? TICKET_KIND_LABELS[ticket.kind] : 'Uwaga'}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold text-white">{ticket.title}</span>
               {ticket.source_label && (

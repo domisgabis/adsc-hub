@@ -6,7 +6,6 @@ import type {
   selection_type_enum,
   song_role_enum,
   system_role_enum,
-  ticket_kind_enum,
   ticket_status_enum,
   vote_bucket_enum,
 } from '../types/database';
@@ -108,7 +107,6 @@ export const MARKET_LABELS: Record<bookmaker_market_type_enum, string> = {
   to_win_edition: 'Zwycięstwo w edycji',
 };
 
-export const TICKET_KIND_LABELS: Record<ticket_kind_enum, string> = { bug: 'Błąd', idea: 'Pomysł' };
 
 export const TICKET_STATUS_LABELS: Record<ticket_status_enum, string> = {
   open: 'Otwarte',
