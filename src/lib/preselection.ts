@@ -64,12 +64,7 @@ export function computePreselectionStandings(
   voterInfo: Map<string, { displayName: string | null; country: countries | null }>,
 ): PreselectionStandings {
   const own = votes.filter((vote) => vote.submission_id === submission.id);
-  const firstVote = new Map<string, string>();
-  for (const vote of own) {
-    const seen = firstVote.get(vote.voter_user_id);
-    if (!seen || vote.created_at < seen) firstVote.set(vote.voter_user_id, vote.created_at);
-  }
-  const voters: PreselectionVoter[] = [...firstVote.keys()].map((userId) => {
+  const voters: PreselectionVoter[] = [...new Set(own.map((vote) => vote.voter_user_id))].map((userId) => {
     const info = voterInfo.get(userId);
     return {
       userId,
@@ -77,7 +72,11 @@ export function computePreselectionStandings(
       country: info?.country ?? null,
       label: info?.country?.code ?? (info?.displayName ?? '?').slice(0, 3),
     };
-  }).sort((a, b) => firstVote.get(a.userId)!.localeCompare(firstVote.get(b.userId)!) || a.label.localeCompare(b.label, 'pl'));
+  }).sort((a, b) => {
+    // Alfabetycznie według kraju, jak w macierzach heatów i finału; głosujący bez kraju na końcu.
+    if (!a.country !== !b.country) return a.country ? -1 : 1;
+    return (a.country?.name ?? a.label).localeCompare(b.country?.name ?? b.label, 'pl');
+  });
 
   const positions = Math.max(1, submission.preselection_points?.length ?? 0, ...own.map((vote) => vote.rank_position));
   const rows: PreselectionRow[] = submission.candidates.map((song) => {
