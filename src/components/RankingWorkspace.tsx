@@ -5,7 +5,8 @@ import { heatVotingWindow, preselectionVotingOpen, relativeTime } from '../lib/e
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
-import { entryArtistRefs, entryArtists, entryLabel, fetchEditionEntries, isBannedFor, type EntryView } from '../lib/data';
+import { entryArtistRefs, entryArtists, entryLabel, fetchEditionEntries, isBannedFor, type ArtistRef, type EntryView } from '../lib/data';
+import { ArtistLinks, SongLink } from './links';
 import { BUCKET_LABELS, editionName, errorMessage, formatDateTime, secondsToTimestamp, youtubeAtTimestamp } from '../lib/format';
 import { downloadBlob, fileSlug, renderRankingPng } from '../lib/pngExport';
 import { buttonClass } from '../lib/styles';
@@ -20,6 +21,7 @@ type RankItem = {
   songId: number;
   title: string;
   artists: string;
+  artistRefs: ArtistRef[];
   label: string;
   country: countries | null;
   userId: string | null;
@@ -36,6 +38,7 @@ function itemFromEntry(entry: EntryView): RankItem {
     songId: song.id,
     title: song.title,
     artists: entryArtists(entry),
+    artistRefs: entryArtistRefs(entry),
     label: entryLabel(entry),
     country: entry.country,
     userId: entry.user_id,
@@ -53,6 +56,7 @@ function itemsFromPreselection(preselection: SubmissionView): RankItem[] {
       songId: song.song_id!,
       title: song.title,
       artists: songArtistsText(song),
+      artistRefs: song.artists,
       label: submissionLabel(preselection),
       country: preselection.country,
       userId: null,
@@ -362,9 +366,9 @@ export function RankingWorkspace({ edition, scope, heat, preselection, hideVote 
                 <span className="w-7 shrink-0 text-right text-xs font-bold text-slate-400">{index + 1}.</span>
                 <Flag country={item.country} className="h-5 w-7" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-semibold text-white">{item.title}</div>
+                  <div className="truncate text-sm font-semibold text-white"><SongLink songId={item.songId} inRow>{item.title}</SongLink></div>
                   <div className="truncate text-[11px] text-slate-400">
-                    {item.artists}{scope !== 'preselection' && <> • {item.label}</>}{own && <span className="ml-1 font-bold text-amber-300">(Twój kraj)</span>}
+                    <ArtistLinks artists={item.artistRefs} fallback={item.artists} flags={false} inRow />{scope !== 'preselection' && <> • {item.label}</>}{own && <span className="ml-1 font-bold text-amber-300">(Twój kraj)</span>}
                   </div>
                 </div>
                 {pointsPreview.has(songId) && <span className="shrink-0 rounded-lg bg-fuchsia-500/15 px-2 py-1 text-xs font-black text-fuchsia-200">{pointsPreview.get(songId)} pkt</span>}

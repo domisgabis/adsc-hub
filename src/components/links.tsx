@@ -68,16 +68,24 @@ export function ParticipantBadge({ userId, country, countryId, displayName, flag
   );
 }
 
-export function SongLink({ songId, children, className = '' }: { songId: number; children: ReactNode; className?: string }) {
-  return <Link to={`/songs/${songId}`} className={`${linkClass} ${className}`}>{children}</Link>;
+/**
+ * `inRow` — link w przeciąganym wierszu (ranking): nie przejmuje przeciągania
+ * i otwiera się w nowej karcie, żeby nie zgubić niezapisanej kolejności.
+ */
+function rowLinkProps(inRow: boolean | undefined) {
+  return inRow ? { draggable: false, target: '_blank', rel: 'noopener', title: 'Otwiera się w nowej karcie' } : {};
 }
 
-export function ArtistLink({ artistId, children, className = '' }: { artistId: number; children: ReactNode; className?: string }) {
-  return <Link to={`/artists/${artistId}`} className={`${linkClass} ${className}`}>{children}</Link>;
+export function SongLink({ songId, children, className = '', inRow }: { songId: number; children: ReactNode; className?: string; inRow?: boolean }) {
+  return <Link to={`/songs/${songId}`} {...rowLinkProps(inRow)} className={`${linkClass} ${className}`}>{children}</Link>;
+}
+
+export function ArtistLink({ artistId, children, className = '', inRow }: { artistId: number; children: ReactNode; className?: string; inRow?: boolean }) {
+  return <Link to={`/artists/${artistId}`} {...rowLinkProps(inRow)} className={`${linkClass} ${className}`}>{children}</Link>;
 }
 
 /** Artyści połączeni „&”, każdy jako osobny link. */
-export function ArtistLinks({ artists, fallback = '', className = '', flags = true }: { artists: ArtistRef[]; fallback?: string; className?: string; flags?: boolean }) {
+export function ArtistLinks({ artists, fallback = '', className = '', flags = true, inRow }: { artists: ArtistRef[]; fallback?: string; className?: string; flags?: boolean; inRow?: boolean }) {
   if (!artists.length) return <span className={className}>{fallback}</span>;
   return (
     <span className={className}>
@@ -85,7 +93,7 @@ export function ArtistLinks({ artists, fallback = '', className = '', flags = tr
         <Fragment key={artist.id}>
           {index > 0 && ' & '}
           {flags && artist.country && <Flag country={artist.country} className="mr-1 inline-block h-[0.7em] w-[1em] align-[-0.02em]" />}
-          <ArtistLink artistId={artist.id}>{artist.name}</ArtistLink>
+          <ArtistLink artistId={artist.id} inRow={inRow}>{artist.name}</ArtistLink>
         </Fragment>
       ))}
     </span>
