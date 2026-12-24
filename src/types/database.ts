@@ -518,6 +518,10 @@ export interface Database {
         Args: { p_submission_id: number };
         Returns: undefined;
       };
+      update_preselection_info: {
+        Args: { p_submission_id: number; p_name: string | null; p_closes_at: string | null; p_closed_at: string | null };
+        Returns: undefined;
+      };
       set_preselection_deadline: {
         Args: { p_submission_id: number; p_closes_at: string };
         Returns: undefined;

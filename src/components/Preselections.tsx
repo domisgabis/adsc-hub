@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, Clock3 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Clock3, Pencil } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useNow } from '../hooks/useNow';
@@ -12,6 +12,7 @@ import { formatDateTime } from '../lib/format';
 import { buttonClass } from '../lib/styles';
 import { Card, Flag, Loading } from './ui';
 import { RankingWorkspace } from './RankingWorkspace';
+import { PreselectionInfoEditor } from './PreselectionInfoEditor';
 import { PreselectionResults } from './PreselectionResults';
 import type { editions } from '../types/database';
 
@@ -41,6 +42,7 @@ export function Preselections({ edition, activeId, onSelect }: {
   const now = useNow(30000);
   const [items, setItems] = useState<SubmissionView[] | null>(null);
   const [votedIn, setVotedIn] = useState<Set<number>>(new Set());
+  const [editing, setEditing] = useState(false);
   const canManage = can.manageEditions(profile?.role);
 
   const load = useCallback(async () => {
@@ -75,7 +77,13 @@ export function Preselections({ edition, activeId, onSelect }: {
           </h2>
           <PhaseBadge submission={active} now={now} />
           {votedIn.has(active.id) && <VotedChip />}
+          {(active.user_id === user?.id || can.editPreselections(profile?.role)) && (
+            <button type="button" onClick={() => setEditing(true)} className={`${buttonClass.ghost} ml-auto`}>
+              <Pencil className="h-3.5 w-3.5" /> Edytuj informacje
+            </button>
+          )}
         </div>
+        {editing && <PreselectionInfoEditor submission={active} onClose={() => setEditing(false)} onSaved={load} />}
         <PreselectionDetail key={active.id} edition={edition} submission={active}
           showResults={Boolean(active.preselection_closed_at) || active.user_id === user?.id || canManage}
           onVoted={load} />
@@ -130,7 +138,7 @@ function PhaseBadge({ submission, now }: { submission: SubmissionView; now: numb
     awaiting: ['Głosowanie zakończone — wyniki wkrótce', 'border-amber-400/35 bg-amber-500/10 text-amber-100'],
     external: [when ? `Poza hubem — wyniki do ${when}` : 'Poza hubem — w toku', 'border-cyan-400/30 bg-cyan-500/10 text-cyan-100'],
     preparing: ['W przygotowaniu', 'border-white/10 bg-white/5 text-slate-300'],
-    closed: ['Zakończone', 'border-white/10 bg-white/5 text-slate-300'],
+    closed: [submission.preselection_closed_at ? `Zakończone ${new Date(submission.preselection_closed_at).toLocaleDateString('pl-PL')}` : 'Zakończone', 'border-white/10 bg-white/5 text-slate-300'],
   }[phase];
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-bold ${tone}`}>

@@ -10,6 +10,9 @@ import { Card, Flag, Loading, Notice, SectionHeading } from './ui';
 import { ArtistLinks, SongLink } from './links';
 import type { editions } from '../types/database';
 
+/** Nieprzezroczyste, bo pod przyklejonymi komórkami macierzy przewijają się punkty. */
+const WINNER_BG = 'bg-[#0f293a]';
+
 type CellTip = { x: number; y: number; row: PreselectionRow; voter: PreselectionVoter; value: number };
 
 /**
@@ -84,11 +87,11 @@ export function PreselectionResults({ edition, submission, standings }: {
         </button>
       </div>
       {exportError && <Notice tone="danger" className="mt-3">Nie udało się wyeksportować PNG: {exportError}</Notice>}
-      {voters.length || !hub ? (
+      {!hub ? <ExternalResults rows={rows} closed={closed} /> : voters.length ? (
         <table className="mt-3 w-full min-w-[480px] border-separate border-spacing-0 text-left text-xs">
           <thead className="text-slate-400">
             <tr>
-              <th className="sticky left-0 z-10 w-[1%] bg-[#0f1530] px-2 py-2">#</th>
+              <th className="sticky left-0 z-10 w-8 min-w-8 bg-[#0f1530] px-2 py-2">#</th>
               <th className="sticky left-8 z-10 w-[1%] bg-[#0f1530] px-2 py-2">Utwór</th>
               {voters.map((voter) => (
                 <th key={voter.userId} className="min-w-7 px-0.5 py-2 text-center" title={[voter.displayName, voter.country?.name].filter(Boolean).join(' — ')}>
@@ -104,19 +107,13 @@ export function PreselectionResults({ edition, submission, standings }: {
           <tbody>
             {rows.map((row) => {
               const winner = closed && row.place === 1;
+              const cellBg = winner ? WINNER_BG : '';
+              const stickyBg = winner ? WINNER_BG : 'bg-[#0f1530]';
               return (
-                <tr key={row.song.id} className={winner ? 'bg-emerald-500/[0.06]' : ''}>
-                  <td className="sticky left-0 border-t border-white/5 bg-[#0f1530] px-2 py-2 font-bold text-slate-300">{row.place || '—'}</td>
-                  <td className="sticky left-8 border-t border-white/5 bg-[#0f1530] px-2 py-2">
-                    <div className="w-[220px] min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        {row.song.song_id
-                          ? <SongLink songId={row.song.song_id} className="min-w-0 truncate font-semibold text-white">{row.song.title}</SongLink>
-                          : <span className="min-w-0 truncate font-semibold text-white">{row.song.title}</span>}
-                        {winner && <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-label="Zwycięzca" />}
-                      </div>
-                      <ArtistLinks artists={row.song.artists} fallback="Nieznany wykonawca" flags={false} className="block truncate text-[11px] text-slate-400" />
-                    </div>
+                <tr key={row.song.id}>
+                  <td className={`sticky left-0 w-8 min-w-8 border-t border-white/5 px-2 py-2 font-bold text-slate-300 ${stickyBg}`}>{row.place || '—'}</td>
+                  <td className={`sticky left-8 border-t border-white/5 px-2 py-2 ${stickyBg}`}>
+                    <SongCell row={row} winner={winner} className="w-[220px]" />
                   </td>
                   {voters.map((voter) => {
                     const value = row.cells.get(voter.userId);
@@ -129,12 +126,12 @@ export function PreselectionResults({ edition, submission, standings }: {
                           setTip({ x: rect.left + rect.width / 2, y: rect.top, row, voter, value: shown });
                         }}
                         onMouseLeave={shown == null ? undefined : () => setTip(null)}
-                        className={`border-t border-white/5 px-0.5 py-2 text-center tabular-nums ${active ? 'bg-cyan-500/20' : ''} ${shown === maxPoints ? 'font-black text-amber-200' : 'text-slate-200'}`}>
+                        className={`border-t border-white/5 px-0.5 py-2 text-center tabular-nums ${active ? 'bg-cyan-500/20' : cellBg} ${shown === maxPoints ? 'font-black text-amber-200' : 'text-slate-200'}`}>
                         {shown ?? ''}
                       </td>
                     );
                   })}
-                  <td className="border-t border-white/5 px-1.5 py-2 text-right text-sm font-black tabular-nums text-white">{row.total}</td>
+                  <td className={`border-t border-white/5 px-1.5 py-2 text-right text-sm font-black tabular-nums text-white ${cellBg}`}>{row.total}</td>
                 </tr>
               );
             })}
@@ -146,6 +143,40 @@ export function PreselectionResults({ edition, submission, standings }: {
       <p className="mt-3 text-[11px] text-slate-500">{footnote}</p>
       {tip && <CellTooltip tip={tip} />}
     </Card>
+  );
+}
+
+function SongCell({ row, winner, className = '' }: { row: PreselectionRow; winner: boolean; className?: string }) {
+  return (
+    <div className={`min-w-0 ${className}`}>
+      <div className="flex items-center gap-1.5">
+        {row.song.song_id
+          ? <SongLink songId={row.song.song_id} className="min-w-0 truncate font-semibold text-white">{row.song.title}</SongLink>
+          : <span className="min-w-0 truncate font-semibold text-white">{row.song.title}</span>}
+        {winner && <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-label="Zwycięzca" />}
+      </div>
+      <ArtistLinks artists={row.song.artists} fallback="Nieznany wykonawca" flags={false} className="block truncate text-[11px] text-slate-400" />
+    </div>
+  );
+}
+
+/** Preselekcje spoza huba nie mają głosów, więc zamiast macierzy jest zwykła lista: miejsce, utwór, punkty. */
+function ExternalResults({ rows, closed }: { rows: PreselectionRow[]; closed: boolean }) {
+  return (
+    <ol className="mt-4 space-y-1.5">
+      {rows.map((row) => {
+        const winner = closed && row.place === 1;
+        return (
+          <li key={row.song.id} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm ${winner ? `border-emerald-400/35 ${WINNER_BG}` : 'border-white/5 bg-white/[0.03]'}`}>
+            <span className={`w-7 shrink-0 text-center font-extrabold tabular-nums ${winner ? 'text-emerald-200' : 'text-slate-400'}`}>{row.place || '—'}</span>
+            <SongCell row={row} winner={winner} className="flex-1" />
+            {row.song.preselection_points != null && (
+              <span className="shrink-0 text-right font-black tabular-nums text-white">{row.song.preselection_points} <span className="text-xs font-normal text-slate-400">pkt</span></span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

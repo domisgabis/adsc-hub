@@ -12,6 +12,8 @@ export const can = {
   fullPower: (role: Role) => role === 'admin',
   /** Zgłoszenia, losowanie, punktacja, awanse, DSQ. */
   manageEditions: (role: Role) => role === 'admin' || role === 'deputy_admin',
+  /** Nazwa i daty cudzych preselekcji (swoje edytuje też ich właściciel). */
+  editPreselections: (role: Role) => role === 'admin',
   /** Podgląd głosów w trakcie głosowania. */
   seeLiveVotes: (role: Role) => role === 'admin',
   /** „Edytuj bazę”: artyści i piosenki. */
