@@ -12,6 +12,7 @@ import {
 import { buildSubmissionViews, type SubmissionSongView, type SubmissionView } from '../lib/submissions';
 import { editionPath } from '../lib/editionStage';
 import { editionName, errorMessage, youtubeId } from '../lib/format';
+import { isSameSong, normalizeTitle } from '../lib/songs';
 import { computeHeatStandings, entriesForHeat, loadEditionResultsData, type HeatStandings, type MatrixColumn, type StandingRow } from '../lib/results';
 import { Card, Flag, Loading, Notice } from '../components/ui';
 import { ArtistLinks, EditInDatabaseLink, EditionLink, ParticipantBadge } from '../components/links';
@@ -41,13 +42,9 @@ type PageData = {
   preselections: PreselectionSection[];
 };
 
-const normalizeTitle = (title: string) => title.toLocaleLowerCase('pl').replace(/\s+/g, ' ').trim();
-const artistKey = (artists: ArtistRef[]) => artists.map((artist) => artist.id).sort((a, b) => a - b).join(',');
-
 /**
  * Wszystkie wystąpienia tej samej piosenki (np. przegrana w preselekcji, a
- * potem start w innej edycji lub z innego kraju). Ta sama piosenka = ten sam
- * film na YouTube albo ten sam tytuł i zestaw artystów.
+ * potem start w innej edycji lub z innego kraju). Zasada: isSameSong.
  */
 async function findOccurrences(song: entry_songs, artists: ArtistRef[]): Promise<entry_songs[]> {
   const videoId = youtubeId(song.youtube_url);
@@ -62,8 +59,7 @@ async function findOccurrences(song: entry_songs, artists: ArtistRef[]): Promise
   const titleMatches = (byTitle ?? []).filter((row) => !rows.has(row.id) && normalizeTitle(row.title) === normalizeTitle(song.title));
   if (titleMatches.length) {
     const refs = await loadArtistRefsForSongs(titleMatches.map((row) => row.id));
-    const key = artistKey(artists);
-    for (const row of titleMatches) if (key && artistKey(refs.get(row.id) ?? []) === key) rows.set(row.id, row);
+    for (const row of titleMatches) if (isSameSong(song, artists, row, refs.get(row.id) ?? [])) rows.set(row.id, row);
   }
   return Array.from(rows.values());
 }

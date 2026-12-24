@@ -3,31 +3,23 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
-import { buildEntryViews, chunk, entryArtistRefs, entryOutcome, loadArtistRefsForSongs, loadCountries, loadEditionsMap, loadProfileNames, type ArtistRef, type EntryView } from '../lib/data';
-import { isMainStart, loadArtistAppearances, mainStartsByArtist, MAX_MAIN_STARTS, type ArtistAppearance } from '../lib/artists';
-import { editionName, errorMessage, SONG_ROLE_LABELS } from '../lib/format';
+import { buildEntryViews, chunk, loadArtistRefsForSongs, loadCountries, loadEditionsMap, loadProfileNames } from '../lib/data';
+import { loadArtistAppearances, mainStartsByArtist, MAX_MAIN_STARTS } from '../lib/artists';
+import { errorMessage } from '../lib/format';
 import { Flag, Loading, Notice } from '../components/ui';
-import { EditInDatabaseLink, EditionLink, ParticipantBadge, SongCredit } from '../components/links';
+import { EditInDatabaseLink } from '../components/links';
+import { ArtistSongCard } from '../components/ArtistSongs';
+import { groupSongs, type SongAppearance } from '../lib/artistSongs';
 import { ArtistAvatar } from '../components/ArtistAvatar';
 import { useReportSource } from '../hooks/useReportSource';
 import { loadWinnersForEntries } from '../lib/results';
-import { editionPath } from '../lib/editionStage';
-import type { artist_aliases, artists, countries, editions } from '../types/database';
-
-type Appearance = ArtistAppearance & {
-  view: EntryView | null;
-  edition: editions | null;
-  /** Artyści piosenki (także dla kandydatów preselekcji, które nie mają entry). */
-  artists: ArtistRef[];
-  presCountry: countries | null;
-  presOwner: string | null;
-};
+import type { artist_aliases, artists, countries } from '../types/database';
 
 type PageData = {
   artist: artists;
   country: countries | null;
   aliases: artist_aliases[];
-  appearances: Appearance[];
+  appearances: SongAppearance[];
   starts: number;
 };
 
@@ -51,7 +43,7 @@ export function ArtistPage() {
       ]);
       const entryIds = Array.from(new Set(appearances.flatMap((item) => (item.entry ? [item.entry.id] : []))));
       const entryRows = (await Promise.all(chunk(entryIds).map(async (ids) => (await supabase.from('entries').select('*').in('id', ids)).data ?? []))).flat();
-      const presList = appearances.flatMap((item) => (item.preselection ? [item.preselection] : []));
+      const presList = appearances.flatMap((item) => item.preselections);
       const [views, countryMap, songArtists, owners] = await Promise.all([
         buildEntryViews(entryRows),
         loadCountries([...(artist.country_id != null ? [artist.country_id] : []), ...presList.map((pres) => pres.countryId)]),
@@ -59,7 +51,7 @@ export function ArtistPage() {
         loadProfileNames(presList.map((pres) => pres.userId)),
       ]);
       const viewMap = new Map(views.map((view) => [view.id, view]));
-      const editionMap = await loadEditionsMap(appearances.flatMap((item) => (item.editionId != null ? [item.editionId] : [])));
+      const editionMap = await loadEditionsMap([...entryRows.map((row) => row.edition_id), ...presList.map((pres) => pres.editionId)]);
       setData({
         artist,
         country: artist.country_id != null ? countryMap.get(artist.country_id) ?? null : null,
@@ -71,10 +63,13 @@ export function ArtistPage() {
             view: item.entry ? viewMap.get(item.entry.id) ?? null : null,
             edition: item.editionId != null ? editionMap.get(item.editionId) ?? null : null,
             artists: songArtists.get(item.song.id) ?? [],
-            presCountry: item.preselection ? countryMap.get(item.preselection.countryId) ?? null : null,
-            presOwner: item.preselection?.userId ? owners.get(item.preselection.userId)?.display_name ?? null : null,
-          }))
-          .sort((a, b) => (b.edition?.edition_number ?? 0) - (a.edition?.edition_number ?? 0)),
+            preselections: item.preselections.map((pres) => ({
+              ...pres,
+              edition: editionMap.get(pres.editionId) ?? null,
+              country: countryMap.get(pres.countryId) ?? null,
+              owner: pres.userId ? owners.get(pres.userId)?.display_name ?? null : null,
+            })),
+          })),
       });
     } catch (loadError) {
       setError(errorMessage(loadError));
@@ -101,6 +96,7 @@ export function ArtistPage() {
   if (!data) return <Loading label="Wczytywanie artysty..." />;
 
   const { artist, country, aliases, appearances, starts } = data;
+  const songs = groupSongs(appearances);
   const limitReached = starts >= MAX_MAIN_STARTS;
 
   return (
@@ -147,41 +143,10 @@ export function ArtistPage() {
 
           {/* Prawa kolumna: piosenki. */}
           <div className="min-w-0 p-5 sm:p-6">
-            <h2 className="font-bold text-white">Piosenki ({appearances.length})</h2>
+            <h2 className="font-bold text-white">Piosenki ({songs.length})</h2>
             <div className="mt-3 space-y-2">
-              {appearances.map((item) => {
-                const main = isMainStart(item);
-                const outcome = item.view ? entryOutcome(item.view, winnerIds?.has(item.view.id) ?? false) : null;
-                return (
-                  <div key={`${item.song.id}`} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
-                    {item.edition
-                      ? <EditionLink editionId={item.edition.id} className="w-20 shrink-0 text-sm font-bold text-white">{editionName(item.edition.edition_number)}</EditionLink>
-                      : <span className="w-20 shrink-0 text-sm text-slate-500">—</span>}
-                    <div className="min-w-0 flex-1">
-                      <SongCredit songId={item.song.id} title={item.song.title} artists={item.view ? entryArtistRefs(item.view, item.song) : item.artists} className="block truncate text-sm text-slate-100" flags={false} />
-                      {item.view ? (
-                        <div className="text-[11px] text-slate-400">
-                          <ParticipantBadge userId={item.view.user_id} country={item.view.country} countryId={item.view.country_id} displayName={item.view.displayName} flagClass="h-3 w-4" />
-                        </div>
-                      ) : item.preselection && (
-                        <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-400">
-                          <ParticipantBadge userId={item.preselection.userId} country={item.presCountry} countryId={item.preselection.countryId} displayName={item.presOwner} flagClass="h-3 w-4" />
-                          <span aria-hidden="true">•</span>
-                          <Link to={editionPath(item.preselection.editionId, 'preselections', item.preselection.submissionId)} className="truncate text-violet-200 hover:underline">
-                            Preselekcje — {item.preselection.name ?? item.presCountry?.name ?? '?'}
-                          </Link>
-                        </div>
-                      )}
-                    </div>
-                    {main
-                      ? outcome && <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${outcome.className}`}>{outcome.label}</span>
-                      : <span className="shrink-0 rounded-full bg-white/10 px-2 py-1 text-[10px] text-slate-400" title="Nie liczy się do limitu startów">
-                          {item.preselection ? `Preselekcje${item.preselection.place ? ` • ${item.preselection.place}. miejsce` : ''}` : SONG_ROLE_LABELS[item.song.song_role]}
-                        </span>}
-                  </div>
-                );
-              })}
-              {!appearances.length && <p className="text-sm text-slate-400">Brak zapisanych piosenek.</p>}
+              {songs.map((group) => <ArtistSongCard key={group.song.id} group={group} winnerIds={winnerIds} />)}
+              {!songs.length && <p className="text-sm text-slate-400">Brak zapisanych piosenek.</p>}
             </div>
           </div>
         </div>

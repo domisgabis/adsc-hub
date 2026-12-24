@@ -9,13 +9,22 @@ export interface ArtistOption {
   name: string;
 }
 
+export interface PreselectionStart {
+  submissionId: number;
+  editionId: number;
+  countryId: number;
+  userId: string | null;
+  name: string | null;
+  place: number | null;
+}
+
 export interface ArtistAppearance {
   artistId: number;
   song: entry_songs;
   /** Entry, do którego należy piosenka (NULL = kandydat preselekcji). */
   entry: Pick<entries, 'id' | 'edition_id' | 'status' | 'country_id' | 'user_id' | 'selection_type' | 'is_dsq' | 'is_dnf'> | null;
-  /** Preselekcje, w których piosenka startowała jako kandydat. */
-  preselection: { submissionId: number; editionId: number; countryId: number; userId: string | null; name: string | null; place: number | null } | null;
+  /** Wszystkie preselekcje, w których piosenka startowała jako kandydat. */
+  preselections: PreselectionStart[];
   editionId: number | null;
 }
 
@@ -41,22 +50,24 @@ export async function loadArtistAppearances(artistIds: number[]): Promise<Artist
     ? await supabase.from('submissions').select('id,edition_id,country_id,user_id,preselection_name,kind').in('id', subIds).eq('kind', 'preselection')
     : { data: [] };
   const subMap = new Map((subRows ?? []).map((sub) => [sub.id, sub]));
-  const presBySong = new Map<number, ArtistAppearance['preselection']>();
+  const presBySong = new Map<number, PreselectionStart[]>();
   for (const row of presRows ?? []) {
     const sub = subMap.get(row.submission_id);
     if (!sub || row.song_id == null) continue;
-    presBySong.set(row.song_id, {
+    const list = presBySong.get(row.song_id) ?? [];
+    list.push({
       submissionId: sub.id, editionId: sub.edition_id, countryId: sub.country_id, userId: sub.user_id,
       name: sub.preselection_name, place: row.preselection_place,
     });
+    presBySong.set(row.song_id, list);
   }
   const entryMap = new Map((entryRows ?? []).map((entry) => [entry.id, entry]));
   return linkRows.flatMap((link) => {
     const song = songs.get(link.song_id);
     if (!song) return [];
     const entry = song.entry_id != null ? entryMap.get(song.entry_id) ?? null : null;
-    const preselection = presBySong.get(song.id) ?? null;
-    return [{ artistId: link.artist_id, song, entry, preselection, editionId: entry?.edition_id ?? preselection?.editionId ?? null }];
+    const preselections = presBySong.get(song.id) ?? [];
+    return [{ artistId: link.artist_id, song, entry, preselections, editionId: entry?.edition_id ?? preselections[0]?.editionId ?? null }];
   });
 }
 
