@@ -87,6 +87,8 @@ export interface countries {
   code: string;
   name: string;
   flag_url: string | null;
+  /** Czarna lista: kraju nie można wybrać podczas rejestracji. */
+  registration_blocked: boolean;
   created_at: string;
 }
 

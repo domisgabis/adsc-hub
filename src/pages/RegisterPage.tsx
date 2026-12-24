@@ -3,7 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, MailCheck, UserPlus } from 'lucide-react';
 import { isSupabaseConfigured, supabase, supabaseConfigError } from '../lib/supabase';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
-import { Flag, Notice } from '../components/ui';
+import { CountryPicker } from '../components/CountryPicker';
+import { HelpTip } from '../components/HelpTip';
+import { Notice } from '../components/ui';
 import type { countries } from '../types/database';
 
 /** RPC może zwrócić bool, wiersz zaproszenia, tablicę wierszy lub obiekt { valid }. */
@@ -21,6 +23,13 @@ function isInviteValid(value: unknown): boolean {
 }
 
 const fieldClass = 'w-full rounded-xl border border-white/15 bg-slate-950/75 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none';
+
+const COUNTRY_FACTS = [
+  { title: 'Artysta może być skądkolwiek.', text: 'Nie musi pochodzić z Twojego kraju ani śpiewać w jego języku.' },
+  { title: 'Nie daje przewagi.', text: 'Kraje trafiają do heatów w losowaniu, więc wybierz ten, który po prostu lubisz.' },
+  { title: 'Jeden kraj, jedna osoba.', text: 'Na liście są tylko kraje, których nikt jeszcze nie reprezentuje.' },
+  { title: 'Wybór jest na stałe.', text: 'Reprezentujesz ten sam kraj w każdej edycji i nie możesz go zmienić. W uzasadnionych przypadkach może to zrobić tylko admin.' },
+];
 
 export function RegisterPage() {
   const [params] = useSearchParams();
@@ -81,7 +90,6 @@ export function RegisterPage() {
     // Przy aktywnej sesji AppGate sam przeniesie użytkownika na stronę główną.
   }
 
-  const selectedCountry = countryList.find((country) => String(country.id) === countryId) ?? null;
   const shell = (content: React.ReactNode) => (
     <div className="flex min-h-screen items-center justify-center bg-[#060814] p-4">{content}</div>
   );
@@ -143,19 +151,22 @@ export function RegisterPage() {
         <input required maxLength={40} value={displayName} onChange={(event) => setDisplayName(event.target.value)}
           className={`mt-1.5 ${fieldClass}`} />
       </label>
-      <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">Kraj (przypisany na stałe)
-        <div className="mt-1.5 flex items-center gap-2">
-          <Flag country={selectedCountry} className="h-9 w-12" />
-          <select required value={countryId} onChange={(event) => setCountryId(event.target.value)} className={`${fieldClass} bg-slate-950`}>
-            <option value="">Wybierz wolny kraj</option>
-            {countryList.map((country) => (
-              <option key={country.id} value={String(country.id)}>{country.name} ({country.code})</option>
-            ))}
-          </select>
+      <div>
+        <div className="relative mb-1 flex items-center gap-1">
+          <label htmlFor="register-country" className="text-xs font-semibold uppercase tracking-wider text-slate-300">Kraj (przypisany na stałe)</label>
+          <HelpTip label="Co oznacza wybór kraju?">
+            <strong className="block text-sm text-white">Kraj to tylko symbol</strong>
+            <span className="mt-1 block">Pod jego flagą startujesz w konkursie, ale nie ogranicza Cię on w wyborze muzyki.</span>
+            <span className="mt-2 block space-y-1.5">
+              {COUNTRY_FACTS.map((fact) => (
+                <span key={fact.title} className="block"><strong className="text-cyan-200">{fact.title}</strong> {fact.text}</span>
+              ))}
+            </span>
+          </HelpTip>
         </div>
-      </label>
+        <CountryPicker id="register-country" countryList={countryList} value={countryId} onChange={setCountryId} className={fieldClass} />
+      </div>
       {!countryList.length && <Notice tone="warning">Brak wolnych krajów — skontaktuj się z administratorem.</Notice>}
-      <p className="text-xs text-slate-400">Wybranego kraju nie można później zmienić — będziesz go reprezentować we wszystkich kolejnych edycjach.</p>
       {error && <Notice tone="danger">{error}</Notice>}
       <button disabled={submitting || !countryList.length} type="submit"
         className="w-full rounded-xl bg-gradient-to-r from-fuchsia-500 to-cyan-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">

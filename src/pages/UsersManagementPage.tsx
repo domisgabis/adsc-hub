@@ -8,6 +8,7 @@ import { banScopeLabel, buildEntryViews, loadEditionsMap, type EntryView } from 
 import { editionName, formatDateTime, ROLE_LABELS, roleLabel } from '../lib/format';
 import { buttonClass, inputClass, selectClass } from '../lib/styles';
 import { Card, Flag, FeedbackNotice, Loading, Modal, type Feedback } from '../components/ui';
+import { CountryBlacklist } from '../components/CountryBlacklist';
 import { EntryHistory } from '../components/EntryHistory';
 import { loadWinnersForEntries } from '../lib/results';
 import { SYSTEM_ROLE_VALUES, type countries, type editions, type invites, type profiles, type UserRole } from '../types/database';
@@ -36,6 +37,7 @@ function byCountry(a: ProfileRow, b: ProfileRow): number {
 export function UsersManagementPage() {
   const now = useNow(60000);
   const [profileRows, setProfileRows] = useState<ProfileRow[] | null>(null);
+  const [countryRows, setCountryRows] = useState<countries[]>([]);
   const [inviteRows, setInviteRows] = useState<invites[]>([]);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [query, setQuery] = useState('');
@@ -53,6 +55,7 @@ export function UsersManagementPage() {
       if (error) setFeedback({ tone: 'danger', text: error.message });
       const countryMap = new Map((countryResult.data ?? []).map((country) => [country.id, country]));
       setProfileRows((profileResult.data ?? []).map((item) => ({ ...item, country: item.country_id ? countryMap.get(item.country_id) ?? null : null })));
+      setCountryRows(countryResult.data ?? []);
       setInviteRows(inviteResult.data ?? []);
     })();
   }, []);
@@ -131,6 +134,8 @@ export function UsersManagementPage() {
           {!shownInvites.length && <p className="py-3 text-sm text-slate-400">Brak aktywnych zaproszeń.</p>}
         </div>
       </Card>
+
+      {countryRows.length > 0 && <CountryBlacklist initialCountries={countryRows} />}
 
       <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
