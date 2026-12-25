@@ -57,7 +57,8 @@ function restore(storageKey: string, ids: string[]): Persisted {
 export function PairSorter({ items, storageKey, onApply, onClose }: {
   items: SorterItem[];
   storageKey: string;
-  onApply: (orderedIds: string[]) => void;
+  /** Zapisuje wynik; false = anulowano albo zapis się nie udał (wynik zostaje w sorterze). */
+  onApply: (orderedIds: string[]) => Promise<boolean>;
   onClose: () => void;
 }) {
   const ids = items.map((item) => item.id);
@@ -112,9 +113,12 @@ export function PairSorter({ items, storageKey, onApply, onClose }: {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  function apply() {
-    onApply(sorterResult(data.state));
-    localStorage.removeItem(storageKey);
+  const [applying, setApplying] = useState(false);
+  async function apply() {
+    setApplying(true);
+    const saved = await onApply(sorterResult(data.state));
+    setApplying(false);
+    if (saved) localStorage.removeItem(storageKey);
   }
 
   return (
@@ -177,7 +181,7 @@ export function PairSorter({ items, storageKey, onApply, onClose }: {
               );
             })}
           </ol>
-          <button type="button" onClick={apply} className={buttonClass.primary}>Przenieś wynik do rankingu</button>
+          <button type="button" onClick={() => void apply()} disabled={applying} className={buttonClass.primary}>{applying ? 'Zapisywanie...' : 'Przenieś wynik do rankingu'}</button>
         </div>
       )}
     </div>

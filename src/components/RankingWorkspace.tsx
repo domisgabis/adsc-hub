@@ -68,6 +68,7 @@ function itemsFromPreselection(preselection: SubmissionView): RankItem[] {
 }
 
 const OVERWRITE_WARNING = 'To nadpisze Twój aktualny ranking. Kontynuować?';
+const SORTER_WARNING = 'Wynik sortera nadpisze Twój aktualny ranking i od razu się zapisze. Kontynuować?';
 
 type RankingKey = { userId: string; editionId: number; scope: ranking_scope_enum; heatId: number | null; submissionId: number | null };
 
@@ -194,7 +195,7 @@ export function RankingWorkspace({ edition, scope, heat, preselection, hideVote 
     setDirty(true);
   }
 
-  const persist = useCallback(async (): Promise<boolean> => {
+  const persist = useCallback(async (nextOrder: number[] = order): Promise<boolean> => {
     if (!user) return false;
     const { data: existing, error: findError } = await rankingQuery({ userId: user.id, editionId: edition.id, scope, heatId, submissionId });
     if (findError) throw findError;
@@ -211,22 +212,24 @@ export function RankingWorkspace({ edition, scope, heat, preselection, hideVote 
     }
     const { error: deleteError } = await supabase.from('user_ranking_items').delete().eq('ranking_id', rankingId);
     if (deleteError) throw deleteError;
-    if (order.length) {
-      const { error } = await supabase.from('user_ranking_items').insert(order.map((songId, index) => ({ ranking_id: rankingId!, song_id: songId, position: index + 1 })));
+    if (nextOrder.length) {
+      const { error } = await supabase.from('user_ranking_items').insert(nextOrder.map((songId, index) => ({ ranking_id: rankingId!, song_id: songId, position: index + 1 })));
       if (error) throw error;
     }
     setDirty(false);
     return true;
   }, [edition.id, heatId, order, scope, submissionId, user]);
 
-  async function save() {
+  async function save(nextOrder: number[] = order): Promise<boolean> {
     setSaving(true);
     setFeedback(null);
     try {
-      await persist();
+      await persist(nextOrder);
       setFeedback({ tone: 'success', text: 'Ranking zapisany. Zmiany rankingu nie wpływają na już oddany głos.' });
+      return true;
     } catch (saveError) {
       setFeedback({ tone: 'danger', text: `Nie zapisano rankingu: ${errorMessage(saveError)}` });
+      return false;
     } finally {
       setSaving(false);
     }
@@ -250,9 +253,14 @@ export function RankingWorkspace({ edition, scope, heat, preselection, hideVote 
     setFeedback({ tone: 'info', text: `Ranking ułożony według rankingu całej edycji${fromEditionCount < order.length ? ` (${order.length - fromEditionCount} piosenek spoza niego dodano na końcu)` : ''} — zapisz ranking.` });
   }
 
-  function toggleSorter() {
-    if (!sorterOpen && !window.confirm(OVERWRITE_WARNING)) return;
-    setSorterOpen((open) => !open);
+  async function applySorter(ids: string[]): Promise<boolean> {
+    if (!window.confirm(SORTER_WARNING)) return false;
+    const nextOrder = ids.map(Number);
+    setOrder(nextOrder);
+    setDirty(true);
+    const saved = await save(nextOrder);
+    if (saved) setSorterOpen(false);
+    return saved;
   }
 
   async function exportPng(rankingTitle: string) {
@@ -316,7 +324,7 @@ export function RankingWorkspace({ edition, scope, heat, preselection, hideVote 
                 <ListOrdered className="h-3.5 w-3.5" /> Przepisz z rankingu edycji
               </button>
             )}
-            <button type="button" onClick={toggleSorter} disabled={order.length < 2 || order.length > MAX_SORTER_ITEMS}
+            <button type="button" onClick={() => setSorterOpen((open) => !open)} disabled={order.length < 2 || order.length > MAX_SORTER_ITEMS}
               className="inline-flex items-center gap-2 rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs font-bold text-violet-100 disabled:opacity-45"
               title={order.length > MAX_SORTER_ITEMS ? `Sorter obsługuje do ${MAX_SORTER_ITEMS} pozycji` : undefined}>
               <Shuffle className="h-3.5 w-3.5" /> Sorter parowy
@@ -336,12 +344,7 @@ export function RankingWorkspace({ edition, scope, heat, preselection, hideVote 
               items={sorterItems}
               storageKey={`adsc-sorter:${user.id}:${edition.id}:${scope}:${heatId ?? submissionId ?? 'edition'}`}
               onClose={() => setSorterOpen(false)}
-              onApply={(ids) => {
-                setOrder(ids.map(Number));
-                setDirty(true);
-                setSorterOpen(false);
-                setFeedback({ tone: 'info', text: 'Wynik sortera przeniesiony do rankingu — zapisz ranking.' });
-              }}
+              onApply={applySorter}
             />
           </div>
         )}
