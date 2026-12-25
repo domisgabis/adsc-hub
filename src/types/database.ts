@@ -414,6 +414,65 @@ export interface about_content {
   updated_by: string | null;
 }
 
+/** Reguła zadania: kto je dostaje i kiedy jest wykonane (obsługuje ją get_my_todos). */
+export type todo_rule =
+  | 'submission'
+  | 'close_preselection'
+  | 'preselection_winner'
+  | 'preselection_vote'
+  | 'heat_vote'
+  | 'final_vote'
+  | 'heat_odds'
+  | 'final_odds'
+  | 'manual';
+
+/** Rodzaj zadania na liście „Do zrobienia” (konfiguruje admin). */
+export interface todo_types {
+  id: number;
+  rule: todo_rule;
+  /** Nazwa w ustawieniach profilu. */
+  name: string;
+  /** Treść na liście; znaczniki {heat}, {rola}, {kraj}, {edycja}. */
+  title: string;
+  /** Zakładka edycji, adres w aplikacji (/...) albo link https. */
+  target: string;
+  from_stage: edition_status_enum;
+  until_stage: edition_status_enum;
+  default_on: boolean;
+  enabled: boolean;
+  sort_order: number;
+  created_at: string;
+}
+
+/** Wybór uczestnika; brak wiersza = todo_types.default_on. */
+export interface todo_preferences {
+  user_id: string;
+  todo_type_id: number;
+  enabled: boolean;
+}
+
+/** Zadanie usunięte z listy przez uczestnika. */
+export interface todo_dismissals {
+  user_id: string;
+  todo_type_id: number;
+  edition_id: number;
+  /** Heat albo preselekcje; 0 = cała edycja. */
+  ref_id: number;
+  created_at: string;
+}
+
+/** Wiersz zwracany przez RPC get_my_todos. */
+export interface my_todo {
+  todo_type_id: number;
+  edition_id: number;
+  edition_number: number;
+  ref_id: number;
+  rule: todo_rule;
+  title: string;
+  target: string;
+  deadline: string | null;
+}
+
 export interface invite_validation {
   valid: boolean;
   reason: string | null;
@@ -463,6 +522,9 @@ export interface Database {
       bookmaker_odds: TableDef<bookmaker_odds>;
       invites: TableDef<invites>;
       about_content: TableDef<about_content>;
+      todo_types: TableDef<todo_types>;
+      todo_preferences: TableDef<todo_preferences>;
+      todo_dismissals: TableDef<todo_dismissals>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -482,6 +544,10 @@ export interface Database {
       get_ranking_top3: {
         Args: { p_user_id: string };
         Returns: Array<{ edition_id: number; edition_number: number; song_id: number; position: number }>;
+      };
+      get_my_todos: {
+        Args: Record<string, never>;
+        Returns: Plain<my_todo>[];
       };
       submit_vote_from_ranking: {
         Args: { p_heat_id: number };

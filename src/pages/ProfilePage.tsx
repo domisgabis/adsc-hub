@@ -8,6 +8,7 @@ import { editionName, formatDateTime, roleLabel, TICKET_STATUS_LABELS } from '..
 import { buttonClass, inputClass } from '../lib/styles';
 import { Card, Flag, FeedbackNotice, Notice, type Feedback } from '../components/ui';
 import { ParticipantLink } from '../components/links';
+import { TodoPreferences } from '../components/TodoPreferences';
 import type { support_tickets } from '../types/database';
 
 export function ProfilePage() {
@@ -142,6 +143,8 @@ export function ProfilePage() {
         </form>
         <FeedbackNotice feedback={feedback} />
       </section>
+
+      <TodoPreferences userId={user.id} />
 
       <Card className="space-y-3">
         <h2 className="flex items-center gap-2 font-bold text-white"><Ticket className="h-4 w-4 text-cyan-400" /> Moje zgłoszenia błędów i uwag</h2>

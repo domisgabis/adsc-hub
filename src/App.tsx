@@ -22,6 +22,7 @@ const UserRedirectPage = lazy(() => import('./pages/ParticipantPage').then((m) =
 const UsersManagementPage = lazy(() => import('./pages/UsersManagementPage').then((m) => ({ default: m.UsersManagementPage })));
 const UserDetailPage = lazy(() => import('./pages/UsersManagementPage').then((m) => ({ default: m.UserDetailPage })));
 const EditionsManagementPage = lazy(() => import('./pages/EditionsManagementPage').then((m) => ({ default: m.EditionsManagementPage })));
+const TodosManagementPage = lazy(() => import('./pages/TodosManagementPage').then((m) => ({ default: m.TodosManagementPage })));
 const DatabaseEditorPage = lazy(() => import('./pages/DatabaseEditorPage').then((m) => ({ default: m.DatabaseEditorPage })));
 const TechManagementPage = lazy(() => import('./pages/TechManagementPage').then((m) => ({ default: m.TechManagementPage })));
 
@@ -64,6 +65,7 @@ function AppGate() {
           <Route path="/management/users" element={<RequireRole allow={can.manageUsers}><UsersManagementPage /></RequireRole>} />
           <Route path="/management/users/:userId" element={<RequireRole allow={can.manageUsers}><UserDetailPage /></RequireRole>} />
           <Route path="/management/submissions" element={<RequireRole allow={can.manageEditions}><EditionsManagementPage /></RequireRole>} />
+          <Route path="/management/todos" element={<RequireRole allow={can.manageTodos}><TodosManagementPage /></RequireRole>} />
           <Route path="/management/editions" element={<Navigate to="/management/submissions" replace />} />
           <Route path="/management/votes" element={<Navigate to="/management/submissions" replace />} />
           <Route path="/management/database" element={<RequireRole allow={can.moderateDatabase}><DatabaseEditorPage /></RequireRole>} />

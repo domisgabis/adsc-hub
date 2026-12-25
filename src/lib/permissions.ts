@@ -21,6 +21,8 @@ export const can = {
   /** Treść strony „O konkursie” (każda rola wyższa). */
   editAbout: (role: Role) => role === 'admin' || role === 'deputy_admin' || role === 'moderator' || role === 'technician',
   technical: (role: Role) => role === 'admin' || role === 'technician',
+  /** Rodzaje zadań na liście „Do zrobienia”. */
+  manageTodos: (role: Role) => role === 'admin',
   broadcast: (role: Role) => role === 'admin',
 };
 
@@ -34,6 +36,7 @@ export function managementMenu(role: Role): ManagementLink[] {
   const links: ManagementLink[] = [];
   if (can.manageUsers(role)) links.push({ to: '/management/users', label: 'Użytkownicy' });
   if (can.manageEditions(role)) links.push({ to: '/management/submissions', label: 'Zgłoszenia' });
+  if (can.manageTodos(role)) links.push({ to: '/management/todos', label: 'Zadania uczestników' });
   if (can.moderateDatabase(role)) links.push({ to: '/management/database', label: 'Edytuj bazę' });
   if (can.technical(role)) links.push({ to: '/management/technical', label: 'Narzędzia techniczne' });
   return links;

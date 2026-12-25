@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Circle, Clock3, Music2 } from 'lucide-react';
+import { ArrowRight, Clock3, Music2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { useNow } from '../hooks/useNow';
 import { banScopeLabel, buildEntryViews, entryArtistRefs, isBannedFor, loadCurrentEdition, type EntryView } from '../lib/data';
-import { EDITION_MILESTONES, editionPath, loadEditionTodos, type EditionTodo } from '../lib/editionStage';
+import { EDITION_MILESTONES } from '../lib/editionStage';
 import { editionName, STATUS_LABELS, youtubeId } from '../lib/format';
 import { Notice } from '../components/ui';
+import { TodoList } from '../components/TodoList';
 import { ArtistLinks, EditionLink, ParticipantBadge, SongLink } from '../components/links';
 import type { editions } from '../types/database';
 
@@ -31,35 +32,15 @@ async function loadSongOfDay(): Promise<SongOfDay | null> {
 }
 
 export function HomePage() {
-  const { user, profile } = useAuthAndProfile();
+  const { profile } = useAuthAndProfile();
   const now = useNow(1000);
   const [edition, setEdition] = useState<editions | null>(null);
-  const [todos, setTodos] = useState<EditionTodo[]>([]);
   const [song, setSong] = useState<SongOfDay | null>(null);
-  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     void loadSongOfDay().then(setSong);
+    void loadCurrentEdition().then(setEdition);
   }, []);
-
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    void (async () => {
-      const current = await loadCurrentEdition();
-      if (!active) return;
-      setEdition(current);
-      if (!current) {
-        setLoaded(true);
-        return;
-      }
-      const list = await loadEditionTodos(current, user.id, profile);
-      if (!active) return;
-      setTodos(list);
-      setLoaded(true);
-    })();
-    return () => { active = false; };
-  }, [user, profile]);
 
   const stages = edition ? EDITION_MILESTONES.map(({ key, label }) => [label, edition[key]] as const) : [];
   const nextStage = stages
@@ -84,17 +65,8 @@ export function HomePage() {
           {profile && edition && isBannedFor(profile, edition.edition_number) && (
             <Notice tone="danger" className="mt-3">Ban obejmuje tę edycję ({banScopeLabel(profile, editionName)}).</Notice>
           )}
-          <div className="mt-4 space-y-2">
-            {todos.map((todo) => (
-              <Link key={todo.label} to={editionPath(edition!.id, todo.tab, todo.sub)}
-                className={`flex items-center gap-3 rounded-xl border px-3 py-3 transition hover:bg-white/[0.06] ${todo.done ? 'border-emerald-500/25 bg-emerald-500/10' : 'border-white/10 bg-white/[0.03]'}`}>
-                {todo.done ? <Check className="h-5 w-5 shrink-0 text-emerald-400" /> : <Circle className="h-5 w-5 shrink-0 text-slate-600" />}
-                <span className={`flex-1 text-sm ${todo.done ? 'text-slate-400 line-through' : 'text-slate-100'}`}>{todo.label}</span>
-                <ArrowRight className="h-4 w-4 text-slate-500" />
-              </Link>
-            ))}
-            {loaded && !todos.length && <p className="text-sm text-slate-400">Na tym etapie nie masz zadań do wykonania.</p>}
-            {!loaded && <p className="text-sm text-slate-500">Wczytywanie...</p>}
+          <div className="mt-4">
+            <TodoList now={now} />
           </div>
         </section>
 
