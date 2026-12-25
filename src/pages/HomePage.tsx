@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { useNow } from '../hooks/useNow';
 import { banScopeLabel, buildEntryViews, entryArtistRefs, isBannedFor, loadCurrentEdition, type EntryView } from '../lib/data';
-import { editionPath, loadEditionTodos, type EditionTodo } from '../lib/editionStage';
+import { EDITION_MILESTONES, editionPath, loadEditionTodos, type EditionTodo } from '../lib/editionStage';
 import { editionName, STATUS_LABELS, youtubeId } from '../lib/format';
 import { Notice } from '../components/ui';
 import { ArtistLinks, EditionLink, ParticipantBadge, SongLink } from '../components/links';
@@ -61,14 +61,7 @@ export function HomePage() {
     return () => { active = false; };
   }, [user, profile]);
 
-  const stages = edition ? ([
-    ['Otwarcie zgłoszeń', edition.submissions_opens_at],
-    ['Zamknięcie zgłoszeń', edition.submissions_closes_at],
-    ['Start głosowania w heatach', edition.heats_voting_opens_at],
-    ['Koniec głosowania w heatach', edition.heats_voting_closes_at],
-    ['Start głosowania w finale', edition.final_voting_opens_at],
-    ['Koniec głosowania w finale', edition.final_voting_closes_at],
-  ] as const) : [];
+  const stages = edition ? EDITION_MILESTONES.map(({ key, label }) => [label, edition[key]] as const) : [];
   const nextStage = stages
     .filter(([, value]) => value && new Date(value).getTime() > now)
     .sort(([, a], [, b]) => new Date(a as string).getTime() - new Date(b as string).getTime())[0];

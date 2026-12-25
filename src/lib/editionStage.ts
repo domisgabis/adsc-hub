@@ -38,6 +38,21 @@ export function liveTab(status: edition_status_enum): EditionTab | null {
 // Etapy i terminy
 // ---------------------------------------------------------------------------
 
+/** Kamienie milowe edycji w kolejności — jedno źródło dla harmonogramu, odliczania i formularzy. */
+export const EDITION_MILESTONES = [
+  { key: 'submissions_opens_at', label: 'Otwarcie zgłoszeń' },
+  { key: 'submissions_closes_at', label: 'Zamknięcie zgłoszeń' },
+  { key: 'heats_voting_opens_at', label: 'Otwarcie heatów' },
+  { key: 'heats_voting_closes_at', label: 'Zamknięcie heatów' },
+  { key: 'heats_show_at', label: 'Heats show' },
+  { key: 'final_voting_opens_at', label: 'Otwarcie finału' },
+  { key: 'final_voting_closes_at', label: 'Zamknięcie finału' },
+  { key: 'final_show_at', label: 'Final show' },
+  { key: 'results_published_at', label: 'Zamknięcie edycji i publikacja wyników' },
+] as const satisfies ReadonlyArray<{ key: keyof editions; label: string }>;
+
+export type MilestoneKey = (typeof EDITION_MILESTONES)[number]['key'];
+
 export const STAGE_STEPS: Array<{ label: string; statuses: edition_status_enum[] }> = [
   { label: 'Zgłoszenia', statuses: ['draft', 'submissions_open'] },
   { label: 'Weryfikacja', statuses: ['submissions_review'] },
@@ -72,26 +87,26 @@ function future(iso: string | null, now: number): boolean {
 
 /** Najważniejszy termin bieżącego etapu (do odliczania w nagłówku). */
 export function stageDeadline(edition: editions, now: number): Deadline | null {
-  const pick = (...candidates: Array<[string, string | null]>): Deadline | null => {
-    const found = candidates.find(([, at]) => future(at, now));
-    return found ? { label: found[0], at: found[1]! } : null;
+  const pick = (...keys: MilestoneKey[]): Deadline | null => {
+    const found = EDITION_MILESTONES.find(({ key }) => keys.includes(key) && future(edition[key], now));
+    return found ? { label: found.label, at: edition[found.key]! } : null;
   };
   switch (edition.status) {
     case 'draft':
     case 'submissions_open':
-      return pick(['Otwarcie zgłoszeń', edition.submissions_opens_at], ['Zamknięcie zgłoszeń', edition.submissions_closes_at]);
+      return pick('submissions_opens_at', 'submissions_closes_at');
     case 'submissions_review':
     case 'heats_draw':
-      return pick(['Start głosowania w heatach', edition.heats_voting_opens_at], ['Koniec głosowania w heatach', edition.heats_voting_closes_at]);
+      return pick('heats_voting_opens_at', 'heats_voting_closes_at');
     case 'heats_voting':
-      return pick(['Koniec głosowania w heatach', edition.heats_voting_closes_at]);
+      return pick('heats_voting_closes_at', 'heats_show_at');
     case 'heats_show':
     case 'final_draw':
-      return pick(['Start głosowania w finale', edition.final_voting_opens_at], ['Koniec głosowania w finale', edition.final_voting_closes_at]);
+      return pick('heats_show_at', 'final_voting_opens_at', 'final_voting_closes_at');
     case 'final_voting':
-      return pick(['Koniec głosowania w finale', edition.final_voting_closes_at]);
+      return pick('final_voting_closes_at', 'final_show_at');
     case 'final_show':
-      return pick(['Publikacja wyników', edition.results_published_at]);
+      return pick('final_show_at', 'results_published_at');
     default:
       return null;
   }

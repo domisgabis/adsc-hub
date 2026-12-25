@@ -144,12 +144,17 @@ export interface editions {
   host_overridden: boolean;
   heats_count: number;
   qualifiers_rule: qualifiers_rule_enum;
+  /** Limit wyświetleń piosenki (sprawdzany ręcznie); NULL = bez limitu. */
+  views_limit: number | null;
   submissions_opens_at: string | null;
   submissions_closes_at: string | null;
   heats_voting_opens_at: string | null;
   heats_voting_closes_at: string | null;
+  heats_show_at: string | null;
   final_voting_opens_at: string | null;
   final_voting_closes_at: string | null;
+  final_show_at: string | null;
+  /** Zamknięcie edycji i publikacja wyników: przed publikacją plan, potem faktyczna data. */
   results_published_at: string | null;
   bookmaker_open: boolean;
   bookmaker_published: boolean;

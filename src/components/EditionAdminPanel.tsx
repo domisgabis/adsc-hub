@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
+import { EDITION_MILESTONES, type MilestoneKey } from '../lib/editionStage';
 import { buildEntryViews, entryLabel, fetchEditionEntries, loadCountries, loadProfileNames, type EntryView } from '../lib/data';
 import {
   BUCKET_LABELS, defaultPointsFor, EDITION_STATUSES, editionName, errorMessage, formatDateTime,
@@ -64,7 +65,8 @@ export function EditionAdminPanel({ edition, heats, onChanged }: {
   return (
     <div className="space-y-5">
       <FeedbackNotice feedback={feedback} />
-      {full && <SettingsSection edition={edition} heats={heats} notify={notify} onSaved={onChanged} />}
+      {/* Klucz: po publikacji wyników formularz wczytuje nowy etap i datę, zamiast nadpisać je starymi. */}
+      {full && <SettingsSection key={`${edition.status}|${edition.results_published_at ?? ''}`} edition={edition} heats={heats} notify={notify} onSaved={onChanged} />}
       {full && <PublicationSection edition={edition} notify={notify} onSaved={onChanged} />}
       <EntriesSection edition={edition} heats={heats} entries={entries} setEntries={setEntries} notify={notify} />
       <HeatsSection edition={edition} heats={heats} entries={entries} rules={rules} notify={notify} onSaved={async () => { await reload(); await onChanged(); }} />
@@ -78,23 +80,30 @@ export function EditionAdminPanel({ edition, heats, onChanged }: {
 // Ustawienia edycji (admin)
 // ============================================================================
 
-const SCHEDULE_FIELDS = [
-  ['submissions_opens_at', 'Zgłoszenia — otwarcie'],
-  ['submissions_closes_at', 'Zgłoszenia — zamknięcie'],
-  ['heats_voting_opens_at', 'Heaty — start głosowania'],
-  ['heats_voting_closes_at', 'Heaty — koniec głosowania'],
-  ['final_voting_opens_at', 'Finał — start głosowania'],
-  ['final_voting_closes_at', 'Finał — koniec głosowania'],
-] as const;
-
-type ScheduleKey = (typeof SCHEDULE_FIELDS)[number][0];
-
-/** Harmonogram w parach otwarcie/zamknięcie — jeden wiersz na etap. */
-const SCHEDULE_PHASES: Array<{ label: string; hint: string; open: ScheduleKey; close: ScheduleKey }> = [
-  { label: 'Zgłoszenia', hint: 'Uczestnicy zgłaszają piosenki i preselekcje.', open: 'submissions_opens_at', close: 'submissions_closes_at' },
-  { label: 'Głosowanie w heatach', hint: 'Głosy jury w półfinałach.', open: 'heats_voting_opens_at', close: 'heats_voting_closes_at' },
-  { label: 'Głosowanie w finale', hint: 'Głosy jury i televote w finale.', open: 'final_voting_opens_at', close: 'final_voting_closes_at' },
+/** Harmonogram w grupach — jeden wiersz na etap, pola w kolejności chronologicznej. */
+const SCHEDULE_PHASES: Array<{ label: string; hint: string; fields: Array<{ key: MilestoneKey; label: string }> }> = [
+  { label: 'Zgłoszenia', hint: 'Uczestnicy zgłaszają piosenki i preselekcje.', fields: [
+    { key: 'submissions_opens_at', label: 'Otwarcie' }, { key: 'submissions_closes_at', label: 'Zamknięcie' },
+  ] },
+  { label: 'Heaty', hint: 'Głosy jury w półfinałach i show z wynikami.', fields: [
+    { key: 'heats_voting_opens_at', label: 'Otwarcie' }, { key: 'heats_voting_closes_at', label: 'Zamknięcie' }, { key: 'heats_show_at', label: 'Heats show' },
+  ] },
+  { label: 'Finał', hint: 'Głosy jury i televote w finale oraz show z wynikami.', fields: [
+    { key: 'final_voting_opens_at', label: 'Otwarcie' }, { key: 'final_voting_closes_at', label: 'Zamknięcie' }, { key: 'final_show_at', label: 'Final show' },
+  ] },
+  { label: 'Zamknięcie edycji i publikacja wyników', hint: 'Tylko termin — wyniki publikujesz przyciskiem niżej.', fields: [
+    { key: 'results_published_at', label: 'Termin' },
+  ] },
 ];
+
+/** Zamknięcie musi być po otwarciu, a show nie wcześniej niż zamknięcie. Puste pola pomijamy. */
+function phaseOrderError(fields: Array<{ key: MilestoneKey }>, schedule: Record<MilestoneKey, string>): string | null {
+  const [open, close, show] = fields.map(({ key }) => (schedule[key] ? new Date(schedule[key]).getTime() : null));
+  if (open != null && close != null && close <= open) return 'Zamknięcie musi być po otwarciu.';
+  const beforeShow = close ?? open;
+  if (show != null && beforeShow != null && show < beforeShow) return 'Show nie może być przed zamknięciem głosowania.';
+  return null;
+}
 
 const QUALIFIERS_RULE_HINTS: Record<qualifiers_rule_enum, string> = {
   ceil_half: 'Połowa krajów z heatu, zaokrąglona w górę.',
@@ -159,11 +168,12 @@ function initialSettings(edition: editions, heats: heats[]) {
   return {
     title: edition.title,
     location: edition.location ?? '',
+    views_limit: edition.views_limit ? String(edition.views_limit) : '',
     status: edition.status,
     heats_count: heats.filter((heat) => !heat.is_final).length || edition.heats_count,
     qualifiers_rule: edition.qualifiers_rule,
     host_user_id: edition.host_user_id ?? '',
-    schedule: Object.fromEntries(SCHEDULE_FIELDS.map(([key]) => [key, toLocalInputValue(edition[key])])) as Record<ScheduleKey, string>,
+    schedule: Object.fromEntries(EDITION_MILESTONES.map(({ key }) => [key, toLocalInputValue(edition[key])])) as Record<MilestoneKey, string>,
   };
 }
 
@@ -174,11 +184,7 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
   const initial = useMemo(() => initialSettings(edition, heats), [edition, heats]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const statusIndex = EDITION_STATUSES.indexOf(draft.status);
-  const scheduleErrors = SCHEDULE_PHASES.filter((phase) => {
-    const open = draft.schedule[phase.open];
-    const close = draft.schedule[phase.close];
-    return open && close && new Date(close).getTime() <= new Date(open).getTime();
-  }).map((phase) => phase.label);
+  const scheduleErrors = SCHEDULE_PHASES.filter((phase) => phaseOrderError(phase.fields, draft.schedule)).map((phase) => phase.label);
 
   useEffect(() => {
     void (async () => {
@@ -194,12 +200,12 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
     })();
   }, []);
 
-  const setSchedule = (key: ScheduleKey, value: string) => setDraft({ ...draft, schedule: { ...draft.schedule, [key]: value } });
+  const setSchedule = (key: MilestoneKey, value: string) => setDraft({ ...draft, schedule: { ...draft.schedule, [key]: value } });
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (scheduleErrors.length) {
-      notify({ tone: 'warning', text: `Popraw harmonogram — zamknięcie jest przed otwarciem: ${scheduleErrors.join(', ')}.` });
+      notify({ tone: 'warning', text: `Popraw kolejność terminów w harmonogramie: ${scheduleErrors.join(', ')}.` });
       return;
     }
     setSaving(true);
@@ -208,12 +214,13 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
       const { error } = await supabase.from('editions').update({
         title: draft.title.trim(),
         location: draft.location.trim() || null,
+        views_limit: draft.views_limit ? Number(draft.views_limit) : null,
         status: draft.status,
         heats_count: draft.heats_count,
         qualifiers_rule: draft.qualifiers_rule,
         host_user_id: draft.host_user_id || null,
         host_overridden: edition.host_overridden || hostChanged,
-        ...Object.fromEntries(SCHEDULE_FIELDS.map(([key]) => [key, fromLocalInputValue(draft.schedule[key])])),
+        ...Object.fromEntries(EDITION_MILESTONES.map(({ key }) => [key, fromLocalInputValue(draft.schedule[key])])),
       }).eq('id', edition.id);
       if (error) throw error;
       if (draft.heats_count !== heats.filter((heat) => !heat.is_final).length || !heats.some((heat) => heat.is_final)) {
@@ -251,6 +258,9 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
                 <MapPin className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} placeholder="np. Air Albania Stadium, Tirana, Albania" className={`w-full pl-9 ${inputClass}`} />
               </div>
+            </Field>
+            <Field label="Limit wyświetleń" hint="Puste pole = bez limitu. Widoczny w szczegółach edycji; zgłoszenia sprawdzasz ręcznie.">
+              <input type="number" min="1" step="1" value={draft.views_limit} onChange={(event) => setDraft({ ...draft, views_limit: event.target.value })} placeholder="np. 1000000" className={`w-full ${inputClass}`} />
             </Field>
           </FormGroup>
 
@@ -303,7 +313,7 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
 
           <FormGroup icon={CalendarClock} title="Harmonogram" description="Czas lokalny. Puste pole = termin nieustalony.">
             {SCHEDULE_PHASES.map((phase) => {
-              const invalid = scheduleErrors.includes(phase.label);
+              const invalid = phaseOrderError(phase.fields, draft.schedule);
               return (
                 <div key={phase.label} className={`rounded-xl border p-3 ${invalid ? 'border-rose-500/40 bg-rose-500/5' : 'border-white/10 bg-white/[0.02]'}`}>
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -311,7 +321,7 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
                     <span className="text-[11px] text-slate-500">{phase.hint}</span>
                   </div>
                   <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                    {([['Otwarcie', phase.open], ['Zamknięcie', phase.close]] as const).map(([label, key]) => (
+                    {phase.fields.map(({ key, label }) => (
                       <Field key={key} label={label}>
                         <div className="flex gap-1">
                           <input type="datetime-local" value={draft.schedule[key]} onChange={(event) => setSchedule(key, event.target.value)} className={`min-w-0 flex-1 ${inputClass}`} />
@@ -322,7 +332,7 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
                       </Field>
                     ))}
                   </div>
-                  {invalid && <p className="mt-2 text-[11px] font-semibold text-rose-300">Zamknięcie musi być po otwarciu.</p>}
+                  {invalid && <p className="mt-2 text-[11px] font-semibold text-rose-300">{invalid}</p>}
                 </div>
               );
             })}

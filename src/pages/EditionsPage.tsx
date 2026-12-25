@@ -6,6 +6,7 @@ import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
 import { loadCountries } from '../lib/data';
+import { EDITION_MILESTONES, type MilestoneKey } from '../lib/editionStage';
 import { findEditionWinner } from '../lib/results';
 import {
   defaultPointsFor, EDITION_STATUSES, editionName, errorMessage, fromLocalInputValue,
@@ -103,17 +104,6 @@ export function EditionsPage() {
   );
 }
 
-const SCHEDULE_FIELDS = [
-  ['submissions_opens_at', 'Zgłoszenia — otwarcie'],
-  ['submissions_closes_at', 'Zgłoszenia — zamknięcie'],
-  ['heats_voting_opens_at', 'Heaty — start głosowania'],
-  ['heats_voting_closes_at', 'Heaty — koniec głosowania'],
-  ['final_voting_opens_at', 'Finał — start głosowania'],
-  ['final_voting_closes_at', 'Finał — koniec głosowania'],
-] as const;
-
-type ScheduleKey = (typeof SCHEDULE_FIELDS)[number][0];
-
 function CreateEditionDialog({ latest, onClose, onCreated }: {
   latest: EditionRow | null;
   onClose: () => void;
@@ -127,11 +117,12 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
     edition_number: String((latest?.edition_number ?? 0) + 1),
     title: '',
     location: '',
+    views_limit: '',
     host_user_id: '',
     heats_count: 4,
     qualifiers_rule: 'ceil_half' as qualifiers_rule_enum,
     status: 'draft' as editions['status'],
-    schedule: Object.fromEntries(SCHEDULE_FIELDS.map(([key]) => [key, ''])) as Record<ScheduleKey, string>,
+    schedule: Object.fromEntries(EDITION_MILESTONES.map(({ key }) => [key, ''])) as Record<MilestoneKey, string>,
   });
 
   useEffect(() => {
@@ -172,13 +163,14 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
       return;
     }
     setSaving(true);
-    const schedule = Object.fromEntries(SCHEDULE_FIELDS.map(([key]) => [key, fromLocalInputValue(form.schedule[key])]));
+    const schedule = Object.fromEntries(EDITION_MILESTONES.map(({ key }) => [key, fromLocalInputValue(form.schedule[key])]));
     const { data: edition, error: editionError } = await supabase
       .from('editions')
       .insert({
         edition_number: editionNumber,
         title: form.title.trim(),
         location: form.location.trim() || null,
+        views_limit: form.views_limit ? Number(form.views_limit) : null,
         host_user_id: form.host_user_id || null,
         host_overridden: false,
         heats_count: form.heats_count,
@@ -244,6 +236,10 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
             <input value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })}
               placeholder="np. Air Albania Stadium, Tirana, Albania" className={`mt-1 w-full ${inputClass}`} />
           </label>
+          <label className="text-xs text-slate-400 sm:col-span-2">Limit wyświetleń (puste = bez limitu)
+            <input type="number" min="1" step="1" value={form.views_limit} onChange={(event) => setForm({ ...form, views_limit: event.target.value })}
+              placeholder="np. 1000000" className={`mt-1 w-full ${inputClass}`} />
+          </label>
           <label className="text-xs text-slate-400 sm:col-span-2">Host (jego piosenka trafia od razu do finału)
             <select value={form.host_user_id} onChange={(event) => setForm({ ...form, host_user_id: event.target.value })}
               className={`mt-1 w-full ${selectClass}`}>
@@ -271,7 +267,7 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
         </div>
         <fieldset className="grid gap-2 rounded-xl border border-white/10 p-3 sm:grid-cols-2">
           <legend className="px-1 text-xs font-bold text-slate-300">Harmonogram (czas lokalny)</legend>
-          {SCHEDULE_FIELDS.map(([key, label]) => (
+          {EDITION_MILESTONES.map(({ key, label }) => (
             <label key={key} className="text-[11px] text-slate-400">{label}
               <input type="datetime-local" value={form.schedule[key]}
                 onChange={(event) => setForm({ ...form, schedule: { ...form.schedule, [key]: event.target.value } })}
