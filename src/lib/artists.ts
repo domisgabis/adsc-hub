@@ -16,6 +16,8 @@ export interface PreselectionStart {
   userId: string | null;
   name: string | null;
   place: number | null;
+  /** Data zamknięcia preselekcji (ISO); NULL = jeszcze trwają. */
+  closedAt: string | null;
 }
 
 export interface ArtistAppearance {
@@ -47,7 +49,7 @@ export async function loadArtistAppearances(artistIds: number[]): Promise<Artist
   ]);
   const subIds = Array.from(new Set((presRows ?? []).map((row) => row.submission_id)));
   const { data: subRows } = subIds.length
-    ? await supabase.from('submissions').select('id,edition_id,country_id,user_id,preselection_name,kind').in('id', subIds).eq('kind', 'preselection')
+    ? await supabase.from('submissions').select('id,edition_id,country_id,user_id,preselection_name,preselection_closed_at,kind').in('id', subIds).eq('kind', 'preselection')
     : { data: [] };
   const subMap = new Map((subRows ?? []).map((sub) => [sub.id, sub]));
   const presBySong = new Map<number, PreselectionStart[]>();
@@ -57,7 +59,7 @@ export async function loadArtistAppearances(artistIds: number[]): Promise<Artist
     const list = presBySong.get(row.song_id) ?? [];
     list.push({
       submissionId: sub.id, editionId: sub.edition_id, countryId: sub.country_id, userId: sub.user_id,
-      name: sub.preselection_name, place: row.preselection_place,
+      name: sub.preselection_name, place: row.preselection_place, closedAt: sub.preselection_closed_at,
     });
     presBySong.set(row.song_id, list);
   }
