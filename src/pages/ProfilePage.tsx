@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import { Ban, Bell, BellOff, Flag as FlagIcon, LogOut, Mail, Shield, Ticket } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
-import { banScopeLabel, loadCurrentEdition } from '../lib/data';
+import { banScopeLabel, loadCurrentEdition, loadProfileNames } from '../lib/data';
 import { editionName, formatDateTime, roleLabel, TICKET_STATUS_LABELS } from '../lib/format';
 import { buttonClass, inputClass } from '../lib/styles';
 import { Card, Flag, FeedbackNotice, Notice, type Feedback } from '../components/ui';
+import { ParticipantLink } from '../components/links';
 import type { support_tickets } from '../types/database';
 
 export function ProfilePage() {
@@ -30,6 +31,7 @@ export function ProfilePage() {
   const [accountPassword, setAccountPassword] = useState('');
   const [currentNumber, setCurrentNumber] = useState<number | null>(null);
   const [tickets, setTickets] = useState<support_tickets[]>([]);
+  const [handlers, setHandlers] = useState<Awaited<ReturnType<typeof loadProfileNames>>>(new Map());
 
   useEffect(() => {
     if (!user) return;
@@ -40,6 +42,7 @@ export function ProfilePage() {
       ]);
       setCurrentNumber(current?.edition_number ?? null);
       setTickets(ticketRows ?? []);
+      setHandlers(await loadProfileNames((ticketRows ?? []).map((ticket) => ticket.handled_by)));
     })();
   }, [user]);
 
@@ -150,10 +153,18 @@ export function ProfilePage() {
           <div className="space-y-1.5">
             {tickets.map((ticket) => (
               <div key={ticket.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm">
-                <span className="min-w-0 truncate text-slate-200">
-                  {ticket.title}
-                  {ticket.source_label && <span className="text-xs text-slate-500"> • {ticket.source_label}</span>}
-                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-slate-200">
+                    {ticket.title}
+                    {ticket.source_label && <span className="text-xs text-slate-500"> • {ticket.source_label}</span>}
+                  </div>
+                  {ticket.handled_by && (
+                    <div className="truncate text-xs text-slate-400">
+                      {ticket.status === 'in_progress' ? 'Obsługuje' : 'Obsłużone przez'}:{' '}
+                      <ParticipantLink userId={ticket.handled_by} countryId={null}>{handlers.get(ticket.handled_by)?.display_name ?? 'Uczestnik'}</ParticipantLink>
+                    </div>
+                  )}
+                </div>
                 <span className="shrink-0 text-xs text-slate-400">{TICKET_STATUS_LABELS[ticket.status]} • {formatDateTime(ticket.created_at, '')}</span>
               </div>
             ))}

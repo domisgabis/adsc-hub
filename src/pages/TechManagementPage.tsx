@@ -47,14 +47,17 @@ function TicketsTab({ notify }: { notify: Notify }) {
       const { data, error } = await supabase.from('support_tickets').select('*').order('created_at', { ascending: false });
       if (error) return notify({ tone: 'danger', text: error.message });
       setTickets(data ?? []);
-      setAuthors(await loadProfileNames((data ?? []).map((ticket) => ticket.user_id)));
+      setAuthors(await loadProfileNames((data ?? []).flatMap((ticket) => [ticket.user_id, ticket.handled_by])));
     })();
   }, [notify]);
 
   async function updateStatus(id: number, status: ticket_status_enum) {
-    const { error } = await supabase.from('support_tickets').update({ status }).eq('id', id);
-    if (error) notify({ tone: 'danger', text: error.message });
-    else setTickets((items) => items.map((item) => (item.id === id ? { ...item, status } : item)));
+    // Osobę obsługującą (handled_by) ustawia baza — odczytujemy ją z odpowiedzi.
+    const { data, error } = await supabase.from('support_tickets').update({ status }).eq('id', id).select('*').single();
+    if (error) return notify({ tone: 'danger', text: error.message });
+    setTickets((items) => items.map((item) => (item.id === id ? data : item)));
+    const names = await loadProfileNames([data.handled_by]);
+    setAuthors((current) => new Map([...current, ...names]));
   }
 
   const visible = tickets.filter((ticket) => statusFilter === 'active' ? ticket.status === 'open' || ticket.status === 'in_progress' : ticket.status === statusFilter);
@@ -77,6 +80,12 @@ function TicketsTab({ notify }: { notify: Notify }) {
                   Wysłano z: {ticket.source_path
                     ? <Link to={ticket.source_path} onClick={(event) => event.stopPropagation()} className="text-cyan-300 hover:underline">{ticket.source_label}</Link>
                     : ticket.source_label}
+                </span>
+              )}
+              {ticket.handled_by && (
+                <span className="block text-[11px] text-slate-400">
+                  {ticket.status === 'in_progress' ? 'Obsługuje' : 'Obsłużone przez'}:{' '}
+                  <ParticipantLink userId={ticket.handled_by} countryId={null}>{authors.get(ticket.handled_by)?.display_name ?? 'Uczestnik'}</ParticipantLink>
                 </span>
               )}
             </span>

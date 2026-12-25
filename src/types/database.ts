@@ -336,6 +336,8 @@ export interface support_tickets {
   /** Adres w aplikacji, np. /artists/12. */
   source_path: string | null;
   is_anonymous: boolean;
+  /** Kto ostatnio zmienił status (ustawia trigger w bazie); NULL dla otwartych. */
+  handled_by: string | null;
   created_at: string;
   updated_at: string;
 }
