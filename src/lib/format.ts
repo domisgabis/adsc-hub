@@ -20,9 +20,11 @@ export const EDITION_STATUSES: edition_status_enum[] = [
   'submissions_review',
   'heats_draw',
   'heats_voting',
+  'heats_closed',
   'heats_show',
   'final_draw',
   'final_voting',
+  'final_closed',
   'final_show',
   'results_published',
 ];
@@ -33,10 +35,12 @@ export const STATUS_LABELS: Record<edition_status_enum, string> = {
   submissions_review: 'Weryfikacja zgłoszeń',
   heats_draw: 'Losowanie heatów',
   heats_voting: 'Głosowanie w heatach',
-  heats_show: 'Show heatów',
+  heats_closed: 'Heaty zamknięte — przed show',
+  heats_show: 'Heats show',
   final_draw: 'Losowanie finału',
   final_voting: 'Głosowanie w finale',
-  final_show: 'Show finału',
+  final_closed: 'Finał zamknięty — przed show',
+  final_show: 'Final show',
   results_published: 'Wyniki opublikowane',
 };
 

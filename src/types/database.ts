@@ -33,9 +33,11 @@ export type edition_status_enum =
   | 'submissions_review'
   | 'heats_draw'
   | 'heats_voting'
+  | 'heats_closed'
   | 'heats_show'
   | 'final_draw'
   | 'final_voting'
+  | 'final_closed'
   | 'final_show'
   | 'results_published';
 
@@ -139,6 +141,7 @@ export interface editions {
   title: string;
   /** Miejsce organizacji edycji. */
   location: string | null;
+  /** Etap wynika z dat harmonogramu — ustawia go baza, zapis z aplikacji jest ignorowany. */
   status: edition_status_enum;
   host_user_id: string | null;
   host_overridden: boolean;
@@ -490,6 +493,10 @@ export interface Database {
       };
       close_bookmaker_and_publish: {
         Args: { p_edition_id: number };
+        Returns: undefined;
+      };
+      advance_edition_stage: {
+        Args: { p_edition_id: number; p_expected: string };
         Returns: undefined;
       };
       publish_edition_results: {

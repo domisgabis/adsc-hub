@@ -29,6 +29,7 @@ export function liveTab(status: edition_status_enum): EditionTab | null {
     case 'submissions_review': return 'ranking';
     case 'heats_draw':
     case 'heats_voting':
+    case 'heats_closed':
     case 'heats_show': return 'heats';
     default: return null;
   }
@@ -53,63 +54,30 @@ export const EDITION_MILESTONES = [
 
 export type MilestoneKey = (typeof EDITION_MILESTONES)[number]['key'];
 
-export const STAGE_STEPS: Array<{ label: string; statuses: edition_status_enum[] }> = [
-  { label: 'Zgłoszenia', statuses: ['draft', 'submissions_open'] },
-  { label: 'Weryfikacja', statuses: ['submissions_review'] },
-  { label: 'Heaty', statuses: ['heats_draw', 'heats_voting', 'heats_show'] },
-  { label: 'Finał', statuses: ['final_draw', 'final_voting', 'final_show'] },
-  { label: 'Wyniki', statuses: ['results_published'] },
-];
-
-export function stageStepIndex(status: edition_status_enum): number {
-  return STAGE_STEPS.findIndex((step) => step.statuses.includes(status));
+/**
+ * Indeks ostatniego kamienia milowego, którego data minęła (-1 = żaden).
+ * Ta sama reguła wyznacza etap edycji w bazie (private.edition_stage).
+ */
+export function currentMilestoneIndex(edition: editions, now: number): number {
+  return EDITION_MILESTONES.findLastIndex(({ key }) => {
+    const at = edition[key];
+    return Boolean(at && new Date(at).getTime() <= now);
+  });
 }
 
-/** Krótki opis tego, co dzieje się na danym etapie. */
-export const STAGE_DESCRIPTIONS: Record<edition_status_enum, string> = {
-  draft: 'Edycja jest w przygotowaniu — zgłoszenia jeszcze nie ruszyły.',
-  submissions_open: 'Trwa przyjmowanie zgłoszeń i głosowania w preselekcjach.',
-  submissions_review: 'Zgłoszenia są zamknięte i weryfikowane. Możesz już układać ranking edycji.',
-  heats_draw: 'Trwa losowanie heatów. Przygotuj rankingi heatów przed startem głosowania.',
-  heats_voting: 'Trwa głosowanie w heatach.',
-  heats_show: 'Głosowanie w heatach zakończone — czas na show wyników.',
-  final_draw: 'Trwa ustalanie kolejności w finale.',
-  final_voting: 'Trwa głosowanie w finale.',
-  final_show: 'Głosowanie w finale zakończone — czas na show wyników.',
-  results_published: 'Edycja zakończona — wyniki są opublikowane.',
-};
+/** Etap to ostatni miniony kamień milowy, więc daty muszą iść po kolei także między grupami. */
+export function scheduleOrderError(schedule: Record<MilestoneKey, string>): string | null {
+  const dated = EDITION_MILESTONES.filter(({ key }) => schedule[key]);
+  const wrong = dated.findIndex(({ key }, index) => index > 0 && new Date(schedule[key]) < new Date(schedule[dated[index - 1].key]));
+  return wrong < 0 ? null : `Popraw harmonogram: „${dated[wrong].label}” nie może być przed „${dated[wrong - 1].label}”.`;
+}
 
 export type Deadline = { label: string; at: string };
 
-function future(iso: string | null, now: number): boolean {
-  return Boolean(iso && new Date(iso).getTime() > now);
-}
-
-/** Najważniejszy termin bieżącego etapu (do odliczania w nagłówku). */
+/** Najbliższy zaplanowany kamień milowy (do odliczania w nagłówku). */
 export function stageDeadline(edition: editions, now: number): Deadline | null {
-  const pick = (...keys: MilestoneKey[]): Deadline | null => {
-    const found = EDITION_MILESTONES.find(({ key }) => keys.includes(key) && future(edition[key], now));
-    return found ? { label: found.label, at: edition[found.key]! } : null;
-  };
-  switch (edition.status) {
-    case 'draft':
-    case 'submissions_open':
-      return pick('submissions_opens_at', 'submissions_closes_at');
-    case 'submissions_review':
-    case 'heats_draw':
-      return pick('heats_voting_opens_at', 'heats_voting_closes_at');
-    case 'heats_voting':
-      return pick('heats_voting_closes_at', 'heats_show_at');
-    case 'heats_show':
-    case 'final_draw':
-      return pick('heats_show_at', 'final_voting_opens_at', 'final_voting_closes_at');
-    case 'final_voting':
-      return pick('final_voting_closes_at', 'final_show_at');
-    case 'final_show':
-      return pick('final_show_at', 'results_published_at');
-    default:
-      return null;
-  }
+  const next = EDITION_MILESTONES.slice(currentMilestoneIndex(edition, now) + 1).find(({ key }) => edition[key]);
+  return next ? { label: next.label, at: edition[next.key]! } : null;
 }
 
 /** „za 2 dni 4 godz.”, „za 35 min”, „3 godz. temu”. */
@@ -145,7 +113,7 @@ export function preselectionVotingOpen(submission: Pick<submissions, 'preselecti
 
 export type EditionTodo = { label: string; done: boolean; tab: EditionTab; sub?: number; deadline?: string | null };
 
-/** Lista „co mam teraz zrobić” w edycji — na stronie głównej i w zakładce Start. */
+/** Lista „co mam teraz zrobić” w edycji (na stronie głównej). */
 export async function loadEditionTodos(
   edition: editions,
   userId: string,

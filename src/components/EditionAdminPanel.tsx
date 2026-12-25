@@ -4,12 +4,13 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../hooks/useLoad';
+import { useNow } from '../hooks/useNow';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
-import { EDITION_MILESTONES, type MilestoneKey } from '../lib/editionStage';
+import { currentMilestoneIndex, EDITION_MILESTONES, scheduleOrderError, type MilestoneKey } from '../lib/editionStage';
 import { buildEntryViews, entryLabel, fetchEditionEntries, loadCountries, loadProfileNames, type EntryView } from '../lib/data';
 import {
-  BUCKET_LABELS, defaultPointsFor, EDITION_STATUSES, editionName, errorMessage, formatDateTime,
+  BUCKET_LABELS, defaultPointsFor, editionName, errorMessage, formatDateTime,
   fromLocalInputValue, isAtLeast, QUALIFIERS_RULE_LABELS, qualifiersFor, secondsToTimestamp, SELECTION_LABELS,
   STATUS_LABELS, timestampToSeconds, toLocalInputValue,
 } from '../lib/format';
@@ -28,10 +29,12 @@ type Notify = (feedback: Feedback) => void;
  * bukmacherka, publikacja, głosy na żywo). Zastępca: zgłoszenia, losowanie,
  * punktacja, awanse i DSQ.
  */
-export function EditionAdminPanel({ edition, heats, onChanged }: {
+export function EditionAdminPanel({ edition, heats, onChanged, onSettingsSaved }: {
   edition: editions;
   heats: heats[];
   onChanged: () => Promise<void> | void;
+  /** Po zapisaniu ustawień edycji — strona zamyka wtedy zarządzanie. */
+  onSettingsSaved: () => Promise<void> | void;
 }) {
   const { profile } = useAuthAndProfile();
   const full = can.fullPower(profile?.role);
@@ -65,8 +68,8 @@ export function EditionAdminPanel({ edition, heats, onChanged }: {
   return (
     <div className="space-y-5">
       <FeedbackNotice feedback={feedback} />
-      {/* Klucz: po publikacji wyników formularz wczytuje nowy etap i datę, zamiast nadpisać je starymi. */}
-      {full && <SettingsSection key={`${edition.status}|${edition.results_published_at ?? ''}`} edition={edition} heats={heats} notify={notify} onSaved={onChanged} />}
+      {/* Klucz: po zmianie harmonogramu poza formularzem (następny etap, publikacja) wczytuje on nowe daty, zamiast nadpisać je starymi. */}
+      {full && <SettingsSection key={EDITION_MILESTONES.map(({ key }) => edition[key] ?? '').join('|')} edition={edition} heats={heats} notify={notify} onChanged={onChanged} onSaved={onSettingsSaved} />}
       {full && <PublicationSection edition={edition} notify={notify} onSaved={onChanged} />}
       <EntriesSection edition={edition} heats={heats} entries={entries} setEntries={setEntries} notify={notify} />
       <HeatsSection edition={edition} heats={heats} entries={entries} rules={rules} notify={notify} onSaved={async () => { await reload(); await onChanged(); }} />
@@ -91,7 +94,7 @@ const SCHEDULE_PHASES: Array<{ label: string; hint: string; fields: Array<{ key:
   { label: 'Finał', hint: 'Głosy jury i televote w finale oraz show z wynikami.', fields: [
     { key: 'final_voting_opens_at', label: 'Otwarcie' }, { key: 'final_voting_closes_at', label: 'Zamknięcie' }, { key: 'final_show_at', label: 'Final show' },
   ] },
-  { label: 'Zamknięcie edycji i publikacja wyników', hint: 'Tylko termin — wyniki publikujesz przyciskiem niżej.', fields: [
+  { label: 'Zamknięcie edycji i publikacja wyników', hint: 'O tej porze wyniki opublikują się same.', fields: [
     { key: 'results_published_at', label: 'Termin' },
   ] },
 ];
@@ -99,7 +102,7 @@ const SCHEDULE_PHASES: Array<{ label: string; hint: string; fields: Array<{ key:
 /** Zamknięcie musi być po otwarciu, a show nie wcześniej niż zamknięcie. Puste pola pomijamy. */
 function phaseOrderError(fields: Array<{ key: MilestoneKey }>, schedule: Record<MilestoneKey, string>): string | null {
   const [open, close, show] = fields.map(({ key }) => (schedule[key] ? new Date(schedule[key]).getTime() : null));
-  if (open != null && close != null && close <= open) return 'Zamknięcie musi być po otwarciu.';
+  if (open != null && close != null && close < open) return 'Zamknięcie nie może być przed otwarciem.';
   const beforeShow = close ?? open;
   if (show != null && beforeShow != null && show < beforeShow) return 'Show nie może być przed zamknięciem głosowania.';
   return null;
@@ -171,7 +174,6 @@ function initialSettings(edition: editions, heats: heats[]) {
     views_limit: edition.views_limit ? String(edition.views_limit) : '',
     song_release_from: edition.song_release_from ?? '',
     song_release_to: edition.song_release_to ?? '',
-    status: edition.status,
     heats_count: heats.filter((heat) => !heat.is_final).length || edition.heats_count,
     qualifiers_rule: edition.qualifiers_rule,
     host_user_id: edition.host_user_id ?? '',
@@ -179,13 +181,21 @@ function initialSettings(edition: editions, heats: heats[]) {
   };
 }
 
-function SettingsSection({ edition, heats, notify, onSaved }: { edition: editions; heats: heats[]; notify: Notify; onSaved: () => Promise<void> | void }) {
+function SettingsSection({ edition, heats, notify, onChanged, onSaved }: {
+  edition: editions;
+  heats: heats[];
+  notify: Notify;
+  onChanged: () => Promise<void> | void;
+  onSaved: () => Promise<void> | void;
+}) {
   const [profiles, setProfiles] = useState<Array<{ id: string; label: string }>>([]);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState(() => initialSettings(edition, heats));
   const initial = useMemo(() => initialSettings(edition, heats), [edition, heats]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
-  const statusIndex = EDITION_STATUSES.indexOf(draft.status);
+  const currentIndex = currentMilestoneIndex(edition, useNow(30000));
+  const nextMilestone = EDITION_MILESTONES[currentIndex + 1] as (typeof EDITION_MILESTONES)[number] | undefined;
+  const outOfOrder = scheduleOrderError(draft.schedule);
   const scheduleErrors = SCHEDULE_PHASES.filter((phase) => phaseOrderError(phase.fields, draft.schedule)).map((phase) => phase.label);
 
   useEffect(() => {
@@ -210,6 +220,10 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
       notify({ tone: 'warning', text: `Popraw kolejność terminów w harmonogramie: ${scheduleErrors.join(', ')}.` });
       return;
     }
+    if (outOfOrder) {
+      notify({ tone: 'warning', text: outOfOrder });
+      return;
+    }
     setSaving(true);
     try {
       const hostChanged = (draft.host_user_id || null) !== edition.host_user_id;
@@ -219,7 +233,6 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
         views_limit: draft.views_limit ? Number(draft.views_limit) : null,
         song_release_from: draft.song_release_from || null,
         song_release_to: draft.song_release_to || null,
-        status: draft.status,
         heats_count: draft.heats_count,
         qualifiers_rule: draft.qualifiers_rule,
         host_user_id: draft.host_user_id || null,
@@ -235,12 +248,40 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
         await supabase.from('entries').update({ is_host_entry: false }).eq('edition_id', edition.id).eq('is_host_entry', true);
         await supabase.from('entries').update({ is_host_entry: true, qualified_to_final: true, heat_id: null }).eq('edition_id', edition.id).eq('user_id', draft.host_user_id);
       }
-      notify({ tone: 'success', text: 'Ustawienia edycji zapisane.' });
       await onSaved();
     } catch (saveError) {
       notify({ tone: 'danger', text: `Nie zapisano ustawień: ${errorMessage(saveError)}` });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function advanceStage() {
+    if (!nextMilestone) return;
+    const planned = edition[nextMilestone.key];
+    const effects: Partial<Record<MilestoneKey, string>> = {
+      heats_voting_opens_at: 'Głosowanie w heatach otworzy się od razu.',
+      heats_voting_closes_at: 'Głosowanie w heatach zamknie się od razu.',
+      final_voting_opens_at: 'Głosowanie w finale otworzy się od razu.',
+      final_voting_closes_at: 'Głosowanie w finale zamknie się od razu.',
+      results_published_at: 'Wyniki całej edycji zostaną opublikowane dla wszystkich.',
+    };
+    const message = [
+      `Uwaga: to nadpisze harmonogram. „${nextMilestone.label}” dostanie datę i godzinę z tej chwili${planned ? ` zamiast ${formatDateTime(planned)}` : ''}.`,
+      effects[nextMilestone.key],
+      'Kontynuować?',
+    ].filter(Boolean).join('\n\n');
+    if (!window.confirm(message)) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('advance_edition_stage', { p_edition_id: edition.id, p_expected: nextMilestone.key });
+      if (error) throw error;
+      notify({ tone: 'success', text: `Nowy etap: ${nextMilestone.label}.` });
+    } catch (advanceError) {
+      notify({ tone: 'danger', text: `Nie zmieniono etapu: ${errorMessage(advanceError)}` });
+    } finally {
+      setSaving(false);
+      await onChanged();
     }
   }
 
@@ -276,17 +317,21 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
             </div>
           </FormGroup>
 
-          <FormGroup icon={FlagIcon} title="Etap edycji" description="Etap decyduje, co widzą uczestnicy: zgłoszenia, głosowanie czy wyniki.">
-            <div className="flex gap-1" aria-hidden>
-              {EDITION_STATUSES.map((status, index) => (
-                <div key={status} title={STATUS_LABELS[status]} className={`h-1.5 flex-1 rounded-full ${index <= statusIndex ? 'bg-gradient-to-r from-fuchsia-500 to-cyan-500' : 'bg-white/10'}`} />
-              ))}
+          <FormGroup icon={FlagIcon} title="Etap edycji" description="Wynika z dat w harmonogramie i zmienia się sam. Decyduje, co widzą uczestnicy.">
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+              <div className="text-sm font-bold text-white">{STATUS_LABELS[edition.status]}</div>
+              <p className="mt-1 text-xs text-slate-400">
+                {nextMilestone
+                  ? <>Następny kamień milowy: {nextMilestone.label} — {formatDateTime(edition[nextMilestone.key], 'termin nieustalony')}</>
+                  : 'Edycja jest zakończona.'}
+              </p>
+              {nextMilestone && (
+                <button type="button" disabled={saving || dirty} onClick={() => void advanceStage()} className={`mt-3 ${buttonClass.accent}`}>
+                  Przejdź do następnego etapu
+                </button>
+              )}
+              {nextMilestone && dirty && <p className="mt-2 text-[11px] text-amber-200">Najpierw zapisz lub cofnij zmiany w formularzu.</p>}
             </div>
-            <Field label="Aktualny etap" hint={`Krok ${statusIndex + 1} z ${EDITION_STATUSES.length}.`}>
-              <select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as editions['status'] })} className={`w-full ${selectClass}`}>
-                {EDITION_STATUSES.map((status, index) => <option key={status} value={status}>{index + 1}. {STATUS_LABELS[status]}</option>)}
-              </select>
-            </Field>
           </FormGroup>
 
           <FormGroup icon={Users} title="Host i heaty" description="Host trafia od razu do finału. Zmiana liczby heatów tworzy lub usuwa puste heaty.">
@@ -348,6 +393,7 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
                 </div>
               );
             })}
+            {outOfOrder && !scheduleErrors.length && <p className="text-[11px] font-semibold text-rose-300">{outOfOrder}</p>}
           </FormGroup>
         </div>
 
@@ -792,7 +838,7 @@ function MissingVotesSection({ edition, heats, entries, notify, onSaved }: {
   const [voted, setVoted] = useState<Array<{ heat_id: number; voter_user_id: string | null }> | null>(null);
   const [names, setNames] = useState<Map<string, { display_name: string; country_id: number | null }>>(new Map());
   const [error, setError] = useState<string | null>(null);
-  const closedHeats = heats.filter((heat) => !heat.voting_open && isAtLeast(edition.status, heat.is_final ? 'final_show' : 'heats_show'));
+  const closedHeats = heats.filter((heat) => !heat.voting_open && isAtLeast(edition.status, heat.is_final ? 'final_closed' : 'heats_closed'));
 
   useEffect(() => {
     if (!closedHeats.length) return;

@@ -6,10 +6,10 @@ import { useLoad } from '../hooks/useLoad';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { can } from '../lib/permissions';
 import { loadCountries } from '../lib/data';
-import { EDITION_MILESTONES, type MilestoneKey } from '../lib/editionStage';
+import { EDITION_MILESTONES, scheduleOrderError, type MilestoneKey } from '../lib/editionStage';
 import { findEditionWinner } from '../lib/results';
 import {
-  defaultPointsFor, EDITION_STATUSES, editionName, errorMessage, fromLocalInputValue,
+  defaultPointsFor, editionName, errorMessage, fromLocalInputValue,
   QUALIFIERS_RULE_LABELS, STATUS_LABELS,
 } from '../lib/format';
 import { buttonClass, inputClass, selectClass } from '../lib/styles';
@@ -123,7 +123,6 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
     host_user_id: '',
     heats_count: 4,
     qualifiers_rule: 'ceil_half' as qualifiers_rule_enum,
-    status: 'draft' as editions['status'],
     schedule: Object.fromEntries(EDITION_MILESTONES.map(({ key }) => [key, ''])) as Record<MilestoneKey, string>,
   });
 
@@ -164,6 +163,11 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
       setFeedback({ tone: 'danger', text: 'Liczba heatów musi mieścić się w zakresie 1–12.' });
       return;
     }
+    const orderError = scheduleOrderError(form.schedule);
+    if (orderError) {
+      setFeedback({ tone: 'danger', text: orderError });
+      return;
+    }
     setSaving(true);
     const schedule = Object.fromEntries(EDITION_MILESTONES.map(({ key }) => [key, fromLocalInputValue(form.schedule[key])]));
     const { data: edition, error: editionError } = await supabase
@@ -179,7 +183,6 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
         host_overridden: false,
         heats_count: form.heats_count,
         qualifiers_rule: form.qualifiers_rule,
-        status: form.status,
         bookmaker_open: false,
         bookmaker_published: false,
         ...schedule,
@@ -270,15 +273,10 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
               {Object.entries(QUALIFIERS_RULE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          <label className="text-xs text-slate-400 sm:col-span-2">Etap początkowy
-            <select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as editions['status'] })}
-              className={`mt-1 w-full ${selectClass}`}>
-              {EDITION_STATUSES.map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
-            </select>
-          </label>
         </div>
         <fieldset className="grid gap-2 rounded-xl border border-white/10 p-3 sm:grid-cols-2">
           <legend className="px-1 text-xs font-bold text-slate-300">Harmonogram (czas lokalny)</legend>
+          <p className="text-[11px] text-slate-400 sm:col-span-2">Etap edycji wynika z tych dat. Terminy możesz uzupełnić lub zmienić później.</p>
           {EDITION_MILESTONES.map(({ key, label }) => (
             <label key={key} className="text-[11px] text-slate-400">{label}
               <input type="datetime-local" value={form.schedule[key]}
