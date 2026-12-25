@@ -118,6 +118,8 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
     title: '',
     location: '',
     views_limit: '',
+    song_release_from: '',
+    song_release_to: '',
     host_user_id: '',
     heats_count: 4,
     qualifiers_rule: 'ceil_half' as qualifiers_rule_enum,
@@ -171,6 +173,8 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
         title: form.title.trim(),
         location: form.location.trim() || null,
         views_limit: form.views_limit ? Number(form.views_limit) : null,
+        song_release_from: form.song_release_from || null,
+        song_release_to: form.song_release_to || null,
         host_user_id: form.host_user_id || null,
         host_overridden: false,
         heats_count: form.heats_count,
@@ -239,6 +243,14 @@ function CreateEditionDialog({ latest, onClose, onCreated }: {
           <label className="text-xs text-slate-400 sm:col-span-2">Limit wyświetleń (puste = bez limitu)
             <input type="number" min="1" step="1" value={form.views_limit} onChange={(event) => setForm({ ...form, views_limit: event.target.value })}
               placeholder="np. 1000000" className={`mt-1 w-full ${inputClass}`} />
+          </label>
+          <label className="text-xs text-slate-400">Data wydania piosenki — od (włącznie)
+            <input type="date" max={form.song_release_to || undefined} value={form.song_release_from}
+              onChange={(event) => setForm({ ...form, song_release_from: event.target.value })} className={`mt-1 w-full ${inputClass}`} />
+          </label>
+          <label className="text-xs text-slate-400">Data wydania piosenki — do (włącznie)
+            <input type="date" min={form.song_release_from || undefined} value={form.song_release_to}
+              onChange={(event) => setForm({ ...form, song_release_to: event.target.value })} className={`mt-1 w-full ${inputClass}`} />
           </label>
           <label className="text-xs text-slate-400 sm:col-span-2">Host (jego piosenka trafia od razu do finału)
             <select value={form.host_user_id} onChange={(event) => setForm({ ...form, host_user_id: event.target.value })}

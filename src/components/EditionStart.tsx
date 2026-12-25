@@ -3,7 +3,7 @@ import { ArrowRight, CalendarDays, Check, Circle, Clock3 } from 'lucide-react';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { useNow } from '../hooks/useNow';
 import { EDITION_MILESTONES, loadEditionTodos, relativeTime, STAGE_DESCRIPTIONS, stageDeadline, type EditionTab, type EditionTodo } from '../lib/editionStage';
-import { formatDateTime, QUALIFIERS_RULE_LABELS, STATUS_LABELS } from '../lib/format';
+import { formatDateRange, formatDateTime, QUALIFIERS_RULE_LABELS, STATUS_LABELS } from '../lib/format';
 import { Card } from './ui';
 import type { editions, heats } from '../types/database';
 
@@ -104,6 +104,7 @@ export function EditionStart({ edition, heats, onNavigate }: {
           <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
             <div className="col-span-2 rounded-xl border border-white/10 bg-white/5 p-3"><dt className="text-xs text-slate-400">Miejsce</dt><dd className="font-bold text-white">{edition.location || 'nieustalone'}</dd></div>
             <div className="col-span-2 rounded-xl border border-white/10 bg-white/5 p-3"><dt className="text-xs text-slate-400">Limit wyświetleń</dt><dd className="font-bold text-white">{edition.views_limit ? edition.views_limit.toLocaleString('pl-PL') : 'brak'}</dd></div>
+            <div className="col-span-2 rounded-xl border border-white/10 bg-white/5 p-3"><dt className="text-xs text-slate-400">Data wydania piosenki</dt><dd className="font-bold text-white">{formatDateRange(edition.song_release_from, edition.song_release_to)}</dd></div>
             <div className="rounded-xl border border-white/10 bg-white/5 p-3"><dt className="text-xs text-slate-400">Heaty</dt><dd className="font-bold text-white">{regularHeats.length || edition.heats_count}</dd></div>
             <div className="rounded-xl border border-white/10 bg-white/5 p-3"><dt className="text-xs text-slate-400">Awanse z heatu</dt><dd className="font-bold text-white">{QUALIFIERS_RULE_LABELS[edition.qualifiers_rule]}</dd></div>
             <div className="rounded-xl border border-white/10 bg-white/5 p-3"><dt className="text-xs text-slate-400">Bukmacherka</dt><dd className="font-bold text-white">{edition.bookmaker_published ? 'opublikowana' : edition.bookmaker_open ? 'otwarta' : 'zamknięta'}</dd></div>

@@ -169,6 +169,8 @@ function initialSettings(edition: editions, heats: heats[]) {
     title: edition.title,
     location: edition.location ?? '',
     views_limit: edition.views_limit ? String(edition.views_limit) : '',
+    song_release_from: edition.song_release_from ?? '',
+    song_release_to: edition.song_release_to ?? '',
     status: edition.status,
     heats_count: heats.filter((heat) => !heat.is_final).length || edition.heats_count,
     qualifiers_rule: edition.qualifiers_rule,
@@ -215,6 +217,8 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
         title: draft.title.trim(),
         location: draft.location.trim() || null,
         views_limit: draft.views_limit ? Number(draft.views_limit) : null,
+        song_release_from: draft.song_release_from || null,
+        song_release_to: draft.song_release_to || null,
         status: draft.status,
         heats_count: draft.heats_count,
         qualifiers_rule: draft.qualifiers_rule,
@@ -262,6 +266,14 @@ function SettingsSection({ edition, heats, notify, onSaved }: { edition: edition
             <Field label="Limit wyświetleń" hint="Puste pole = bez limitu. Widoczny w szczegółach edycji; zgłoszenia sprawdzasz ręcznie.">
               <input type="number" min="1" step="1" value={draft.views_limit} onChange={(event) => setDraft({ ...draft, views_limit: event.target.value })} placeholder="np. 1000000" className={`w-full ${inputClass}`} />
             </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Data wydania piosenki — od" hint="Włącznie. Puste pole = bez ograniczenia.">
+                <input type="date" max={draft.song_release_to || undefined} value={draft.song_release_from} onChange={(event) => setDraft({ ...draft, song_release_from: event.target.value })} className={`w-full ${inputClass}`} />
+              </Field>
+              <Field label="Data wydania piosenki — do" hint="Włącznie. Zgłoszenia sprawdzasz ręcznie.">
+                <input type="date" min={draft.song_release_from || undefined} value={draft.song_release_to} onChange={(event) => setDraft({ ...draft, song_release_to: event.target.value })} className={`w-full ${inputClass}`} />
+              </Field>
+            </div>
           </FormGroup>
 
           <FormGroup icon={FlagIcon} title="Etap edycji" description="Etap decyduje, co widzą uczestnicy: zgłoszenia, głosowanie czy wyniki.">

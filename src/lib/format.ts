@@ -166,6 +166,15 @@ export function formatDateTime(iso: string | null | undefined, fallback = 'Nieus
   return new Date(iso).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** Widełki dat (kolumny date, RRRR-MM-DD) — bez przesunięć stref czasowych. */
+export function formatDateRange(from: string | null | undefined, to: string | null | undefined, fallback = 'dowolna'): string {
+  const format = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString('pl-PL', { dateStyle: 'medium' });
+  if (from && to) return `${format(from)} – ${format(to)}`;
+  if (from) return `od ${format(from)}`;
+  if (to) return `do ${format(to)}`;
+  return fallback;
+}
+
 export function youtubeId(url: string | null | undefined): string | null {
   if (!url) return null;
   const match = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/.exec(url);

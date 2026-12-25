@@ -146,6 +146,9 @@ export interface editions {
   qualifiers_rule: qualifiers_rule_enum;
   /** Limit wyświetleń piosenki (sprawdzany ręcznie); NULL = bez limitu. */
   views_limit: number | null;
+  /** Widełki daty wydania piosenki (RRRR-MM-DD, włącznie, sprawdzane ręcznie); NULL = bez ograniczenia. */
+  song_release_from: string | null;
+  song_release_to: string | null;
   submissions_opens_at: string | null;
   submissions_closes_at: string | null;
   heats_voting_opens_at: string | null;
