@@ -109,10 +109,7 @@ export function Bookmaker({ edition }: { edition: editions }) {
 
   return (
     <Card className="space-y-3">
-      <div>
-        <h2 className="font-bold text-white">Bukmacherka</h2>
-        <p className="text-xs text-slate-400">Wpisz szanse w procentach (0–100). Typy zapisują się po opuszczeniu pola i można je zmieniać do zamknięcia bukmacherki.</p>
-      </div>
+      <p className="text-xs text-slate-400">Wpisz szanse w procentach (0–100). Typy zapisują się po opuszczeniu pola i można je zmieniać do zamknięcia bukmacherki.</p>
       {winSum > 0 && Math.abs(winSum - 100) > 0.5 && (
         <Notice tone="warning">Suma szans na zwycięstwo wynosi {winSum.toFixed(1)}% — zwykle powinna wynosić około 100%.</Notice>
       )}

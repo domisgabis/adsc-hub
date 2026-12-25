@@ -3,13 +3,14 @@ import { useSearchParams } from 'react-router-dom';
 import { ChevronDown, CircleHelp, Clapperboard, ListOrdered, Pencil, ScrollText } from 'lucide-react';
 import { FaqEditor, IntroEditor, RulesEditor, StepsEditor } from '../components/AboutEditors';
 import { ArtistLink } from '../components/links';
+import { SubNav } from '../components/SubNav';
 import { Card, Notice, SectionHeading } from '../components/ui';
 import { useAuthAndProfile } from '../hooks/useAuthAndProfile';
 import { useLoad } from '../hooks/useLoad';
 import { loadAbout, loadBannedArtists, saveAboutSection, type AboutData, type AboutSectionId, type AboutSections, type BannedArtist } from '../lib/aboutContent';
 import { errorMessage, youtubeId } from '../lib/format';
 import { can } from '../lib/permissions';
-import { buttonClass } from '../lib/styles';
+import { buttonClass, subNavItemClass, subNavTitleClass } from '../lib/styles';
 
 const SECTIONS = [
   { id: 'opis', label: 'O konkursie' },
@@ -142,18 +143,20 @@ export function AboutPage() {
     );
   }
 
+  const [title, ...sections] = SECTIONS;
+  function sectionButton(id: string, label: string, className: (current: boolean) => string) {
+    return (
+      <button key={id} type="button" onClick={() => goTo(id)} aria-current={active === id ? 'location' : undefined} className={className(active === id)}>
+        {label}
+      </button>
+    );
+  }
+
   return (
     <div className="space-y-8">
-      <nav aria-label="Sekcje strony" className="sticky top-[70px] z-30 -mx-4 -mt-6 flex gap-1.5 overflow-x-auto border-b border-white/10 bg-[#060814]/90 px-4 py-2.5 backdrop-blur-xl sm:-mt-8">
-        {SECTIONS.map(({ id, label }) => (
-          <button key={id} type="button" onClick={() => goTo(id)} aria-current={active === id ? 'location' : undefined}
-            className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition sm:text-sm ${active === id
-              ? 'border-cyan-400/40 bg-cyan-500/15 text-white'
-              : 'border-white/10 text-slate-300 hover:bg-white/5'}`}>
-            {label}
-          </button>
-        ))}
-      </nav>
+      <SubNav label="Sekcje strony" active={active} lead={sectionButton(title.id, title.label, subNavTitleClass)}>
+        {sections.map(({ id, label }) => sectionButton(id, label, subNavItemClass))}
+      </SubNav>
 
       <section id="opis" className={sectionClass}>
         {editing.intro ? <IntroEditor value={intro} {...editorProps('intro')} /> : (

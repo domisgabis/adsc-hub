@@ -11,7 +11,7 @@ import type { edition_status_enum, editions, heats, submissions } from '../types
  * Zakładki strony edycji. Kolejność jest stała (chronologia konkursu);
  * zakładka pojawia się dopiero, gdy ma sens na danym etapie.
  */
-export type EditionTab = 'start' | 'submit' | 'preselections' | 'ranking' | 'heats' | 'final' | 'bookmaker' | 'manage';
+export type EditionTab = 'start' | 'submit' | 'preselections' | 'ranking' | 'heats' | 'final' | 'bookmaker' | 'awards' | 'manage';
 
 /** Adres zakładki edycji; `sub` to id heatu albo zgłoszenia preselekcji. */
 export function editionPath(editionId: number, tab: EditionTab = 'start', sub?: number | string | null): string {
